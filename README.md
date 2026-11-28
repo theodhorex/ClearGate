@@ -1,0 +1,76 @@
+# ClearGate
+
+**Corporate Mandate Vaults & Batched Micropayment Settlement for AI Agents on X Layer + TapeOut.**
+
+ClearGate separates **collateral & spending authority** from an AI agent's hot signing key:
+- The **Owner / Guardian** deposits collateral (such as `USDT0`), defines deterministic spending mandates (allowlisted merchants, per-payment cap, rolling 24-hour cap, total budget, expiry, high-value guardian approval threshold, and optional TapeOut circuit `LATCH` kill-switch), and retains recovery rights after a revocation grace period.
+- The **AI Agent (`agentSigner`)** only holds an isolated key that signs off-chain EIP-712 `SpendingVoucher` messages — it can never sweep funds directly or pay unapproved recipients even under prompt injection.
+- **Settlers / Merchants** condense dozens of agent micropayments into a single atomic `settleBatch()` settlement on X Layer (`Chain ID 196`) with a `0.20%` (`20 bps`) protocol fee.
+
+---
+
+## Repository Structure
+
+```text
+cleargate/
+├── contracts/          # Foundry project (ClearGateVault, ClearGateNaive, TapeOut interfaces, tests)
+├── shared/             # Locked contract ABIs, EIP-712 types, refusal codes, X Layer TapeOut config
+├── scripts/            # Verification and E2E scripts (live X Layer read-only checks)
+├── offchain/           # HTTP 402 demo merchant, batched settler, AI agent exploit comparison (Phase 2)
+├── web/                # Lightweight (< 150 KB) Vite + React UI for TapeOut DeWEB (Phase 2)
+└── results/            # Recorded verification outputs and test logs
+```
+
+---
+
+## Verified Protocol Guarantees (`ClearGateVault`)
+
+1. **7 Deterministic Refusal Codes:** `CARD_FROZEN`, `EXPIRED`, `INVALID_SIGNATURE`, `RECIPIENT_NOT_ALLOWED`, `STALE_NONCE`, `LIMIT_EXCEEDED`, `NEEDS_GUARDIAN_APPROVAL`.
+2. **TapeOut Ecosystem Native Integration (X Layer `196`):**
+   - Binds cards to TapeOut `ERC-6551` Circuit Containers and checks TapeOut logic circuits (`eval` / `LATCH`) on-chain (`CARD_FROZEN` fails closed if a circuit reverts).
+   - Verifies circuit holder ownership (`ownerOf(circuitId)`) on `createCard()` when linking an active TapeOut processor.
+3. **Invariant Suite (`I1–I5`):**
+   - `I1`: Funds conservation (`totalSettled + totalProtocolFees + withdrawn <= deposited`)
+   - `I2`: Rolling 24-hour cap, per-payment cap, and total budget ceilings
+   - `I3`: Monotonic voucher cumulative amounts and strict nonce progression
+   - `I4`: Single-use intent approvals bound to exact payment tuple & expiry
+   - `I5`: Strict role separation and fail-closed freeze guarantees
+
+---
+
+## Quick Start (Contracts & X Layer Verification)
+
+### Prerequisites
+- [Foundry](https://book.getfoundry.sh/) (`forge`, `cast`, `anvil`)
+- Node.js `>= 20`
+
+### 1. Install Contract Dependencies
+```bash
+cd contracts
+forge install foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts --no-git
+```
+
+### 2. Run Unit & Invariant Tests
+```bash
+cd contracts
+forge test --no-match-path "test/fork/*" -vv
+```
+
+### 3. Run Live X Layer Mainnet (`196`) Fork Integration Test
+```bash
+cd contracts
+forge test --match-path "test/fork/*" -vv
+```
+
+### 4. Verify Live TapeOut & Stablecoin Contracts on X Layer
+```bash
+node scripts/check-tapeout.mjs
+```
+
+---
+
+## Honest Scope & Current Status
+
+- **Completed (Gate 0 & Gate 1):** Live TapeOut/X Layer verification, `ClearGateVault.sol` & `ClearGateNaive.sol`, EIP-712 voucher & batch settlement engine, 13 unit tests, 4 invariant/fuzz suites (`256` runs / `8,192` calls / `0` reverts), and X Layer mainnet fork test.
+- **In Progress (Phase 2):** Off-chain HTTP 402 demo merchant, batched settler, real AI agent prompt-injection benchmark, and sub-`150 KB` DeWEB frontend (`/`, `/try`, `/verify`).
+- **Pending Mainnet Deployment:** Live broadcast deployment on X Layer (`196`) and DeWEB upload (`SiteRegistry`) follow Phase 2 integration checks.
