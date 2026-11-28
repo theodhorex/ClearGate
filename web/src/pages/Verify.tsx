@@ -25,6 +25,7 @@ import {
   encodeTapeOutEval,
   encodeToggleFreeze,
   ethCall,
+  explorerTxLink,
   fetchChainId,
   formatUnixTs,
   formatUnits6,
@@ -527,9 +528,9 @@ export function Verify({ config }: VerifyProps) {
                   Block <span className="tabular">{BigInt(txReceipt.blockNumber).toString()}</span> ·
                   Gas <span className="tabular">{BigInt(txReceipt.gasUsed).toLocaleString("en-US")}</span>
                 </span>
-                {liveChainId === 196 && (
+                {explorerTxLink(liveChainId, txReceipt.transactionHash) && (
                   <a
-                    href={`https://www.oklink.com/xlayer/tx/${txReceipt.transactionHash}`}
+                    href={explorerTxLink(liveChainId, txReceipt.transactionHash)!}
                     target="_blank"
                     rel="noreferrer"
                     className="row-wrap"
@@ -691,9 +692,9 @@ export function Verify({ config }: VerifyProps) {
               {actionTxHash && (
                 <div className="row-wrap">
                   <code className="mono">{actionTxHash}</code>
-                  {liveChainId === 196 && (
+                  {explorerTxLink(liveChainId, actionTxHash) && (
                     <a
-                      href={`https://www.oklink.com/xlayer/tx/${actionTxHash}`}
+                      href={explorerTxLink(liveChainId, actionTxHash)!}
                       target="_blank"
                       rel="noreferrer"
                       className="row-wrap"

@@ -33,6 +33,15 @@ export const XLAYER_PRESET = {
   circuitId: "1",
 } as const;
 
+export const XLAYER_TESTNET_PRESET = {
+  id: "xlayer-testnet",
+  label: "X Layer Testnet (1952)",
+  chainId: 1952,
+  rpcUrl: "https://testrpc.xlayer.tech",
+  explorerBase: "https://www.oklink.com/xlayer-test",
+  circuitId: "1",
+} as const;
+
 export const ANVIL_PRESET = {
   id: "anvil",
   label: "Local Anvil Fork (8545)",
@@ -45,8 +54,14 @@ export const ANVIL_PRESET = {
   circuitId: "1",
 } as const;
 
+export function explorerTxLink(chainId: number, txHash: string): string | null {
+  if (chainId === 196) return `https://www.oklink.com/xlayer/tx/${txHash}`;
+  if (chainId === 1952) return `https://www.oklink.com/xlayer-test/tx/${txHash}`;
+  return null;
+}
+
 export interface ClearGateConfig {
-  preset: "xlayer" | "anvil" | "custom";
+  preset: "xlayer" | "xlayer-testnet" | "anvil" | "custom";
   rpcUrl: string;
   chainId: number;
   vaultAddress: string;
@@ -103,7 +118,12 @@ export function loadConfig(): ClearGateConfig {
     const merchant = p.get("merchant");
     if (rpc) {
       cfg.rpcUrl = rpc;
-      cfg.preset = rpc.includes("127.0.0.1") || rpc.includes("localhost") ? "anvil" : "custom";
+      cfg.preset =
+        rpc.includes("127.0.0.1") || rpc.includes("localhost")
+          ? "anvil"
+          : rpc.includes("testrpc.xlayer") || rpc.includes("xlayer-testnet") || chainId === "1952"
+          ? "xlayer-testnet"
+          : "custom";
     }
     if (vault && isAddress(vault)) cfg.vaultAddress = checksumAddress(vault);
     if (naive && isAddress(naive)) cfg.naiveAddress = checksumAddress(naive);

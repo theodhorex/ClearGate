@@ -18,6 +18,7 @@ import {
   encodeTrySimulateAndRecord,
   encodeViewCheckVoucher,
   ethCall,
+  explorerTxLink,
   fetchChainId,
   formatUnits6,
   parseUnits6,
@@ -371,10 +372,7 @@ export function Try({ config }: TryProps) {
     }
   }
 
-  const explorerTxUrl =
-    result?.txHash && result.chainIdUsed === 196
-      ? `https://www.oklink.com/xlayer/tx/${result.txHash}`
-      : null;
+  const explorerTxUrl = result?.txHash ? explorerTxLink(result.chainIdUsed, result.txHash) : null;
 
   return (
     <div className="container section-band stack-lg">

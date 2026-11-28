@@ -4,6 +4,7 @@ import {
   ANVIL_PRESET,
   ClearGateConfig,
   XLAYER_PRESET,
+  XLAYER_TESTNET_PRESET,
   fetchChainId,
   loadConfig,
   saveConfig,
@@ -59,7 +60,7 @@ export function App() {
     dialogRef.current?.showModal();
   }
 
-  function applyPreset(kind: "xlayer" | "anvil") {
+  function applyPreset(kind: "xlayer" | "xlayer-testnet" | "anvil") {
     if (kind === "xlayer") {
       setDraft((d) => ({
         ...d,
@@ -69,6 +70,14 @@ export function App() {
         processorAddress: XLAYER_PRESET.processorAddress,
         containerOpener: XLAYER_PRESET.containerOpener,
         circuitId: XLAYER_PRESET.circuitId,
+      }));
+    } else if (kind === "xlayer-testnet") {
+      setDraft((d) => ({
+        ...d,
+        preset: "xlayer-testnet",
+        rpcUrl: XLAYER_TESTNET_PRESET.rpcUrl,
+        chainId: XLAYER_TESTNET_PRESET.chainId,
+        circuitId: XLAYER_TESTNET_PRESET.circuitId,
       }));
     } else {
       setDraft((d) => ({
@@ -91,7 +100,7 @@ export function App() {
     rpcState === "checking"
       ? "Connecting…"
       : rpcState === "ok"
-      ? `${rpcChainId === 196 ? "X Layer" : rpcChainId === 31337 ? "Anvil" : "Chain"} ${rpcChainId}`
+      ? `${rpcChainId === 196 ? "X Layer" : rpcChainId === 1952 ? "X Layer Test" : rpcChainId === 31337 ? "Anvil" : "Chain"} ${rpcChainId}`
       : "RPC Unreachable";
 
   return (
@@ -186,6 +195,13 @@ export function App() {
                 onClick={() => applyPreset("xlayer")}
               >
                 X Layer Mainnet (196)
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${draft.preset === "xlayer-testnet" ? "btn-primary" : ""}`}
+                onClick={() => applyPreset("xlayer-testnet")}
+              >
+                X Layer Testnet (1952)
               </button>
               <button
                 type="button"
