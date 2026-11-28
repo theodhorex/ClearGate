@@ -1,0 +1,41 @@
+{
+  "chainId": 196,
+  "network": "X Layer Mainnet",
+  "areaCode": 2,
+  "verifiedAt": "2026-11-29",
+  "rpcs": [
+    "https://rpc.xlayer.tech",
+    "https://xlayer.drpc.org",
+    "https://196.rpc.thirdweb.com"
+  ],
+  "explorer": "https://www.oklink.com/xlayer",
+  "tokens": {
+    "USDT0": {
+      "address": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+      "decimals": 6
+    },
+    "USDC": {
+      "address": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+      "decimals": 6
+    }
+  },
+  "tapeout": {
+    "erc6551Registry": "0x000000006551c19487814612e58FE06813775758",
+    "containerImplementation": "0xAC4F791353eE9F06e2C50Ae4C34680D28Ea52a57",
+    "processorFactory": "0x1f09DAeFA827f02CBb40967cc91b259763760761",
+    "containerOpener": "0x536adD8F30f03b69f6fbF29d425A816A0dC50106",
+    "siteRegistryProxy": "0xd6EFb7adCc9c83dC4924Ad56f6a8E4e969b9ADB6",
+    "domainBindingProxy": "0x68809Fd2fb343aA57D0aeB7f33Defe477c9666f9",
+    "dewebHubProxy": "0xe61A9C7213a6Aa616C246a2B569e555B417b25ee",
+    "circuitBeacon": "0xf70d1ed4f62CF3780157B0b421b7E2F45bD0991C",
+    "circuitImplementation": "0x977f217887E085D298Cb3819cDAD5A0ee35F29B2",
+    "sampleProcessor0": "0x839bdD6fa7A66416A609A735e11DE5411B98574e",
+    "measuredFees": {
+      "containerOpenFeeWei": "80000000000000000",
+      "tapeoutFeeWeiOnCpu0": "1300000000000000",
+      "domainBindingMonthlyFeeWei": "0",
+      "putFile24KbGas": 5491872,
+      "putFile24KbCostOkbApprox": "0.00009631"
+    }
+  }
+}
