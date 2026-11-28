@@ -1,0 +1,12 @@
+node_modules/
+contracts/lib/
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+web/dist/
+dist/
+.env
+.env.*
+*.key
+*.pem
+.DS_Store
