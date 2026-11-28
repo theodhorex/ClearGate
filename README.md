@@ -16,8 +16,9 @@ cleargate/
 ├── contracts/          # Foundry project (ClearGateVault, ClearGateNaive, TapeOut interfaces, tests)
 ├── shared/             # Locked contract ABIs, EIP-712 types, refusal codes, X Layer TapeOut config
 ├── scripts/            # Verification and E2E scripts (live X Layer read-only checks)
-├── offchain/           # HTTP 402 demo merchant, batched settler, AI agent exploit comparison (Phase 2)
-├── web/                # Lightweight (< 150 KB) Vite + React UI for TapeOut DeWEB (Phase 2)
+├── offchain/           # HTTP 402 demo merchant, batched settler, AI agent exploit comparison
+├── web/                # Lightweight (< 150 KB) Vite + React UI for TapeOut DeWEB
+├── mcp/                # Tier 2: Model Context Protocol (MCP) server & ClearGate SDK
 └── results/            # Recorded verification outputs and test logs
 ```
 
@@ -84,10 +85,32 @@ cd ..
 node scripts/e2e-check.mjs
 ```
 
+### 7. Tier 2 MCP Server & ClearGate SDK
+```bash
+cd mcp
+pnpm install
+node --test test/mcp.test.ts
+```
+
+### 8. X Layer Testnet (`1952`) Deployment & DeWEB (`196` Fork) Publisher
+> Official TapeOut contracts (`ProcessorFactory`, `SiteRegistry`) live only on X Layer Mainnet (`196`), so Testnet (`1952`) uses `DeployClearGateTestnet.s.sol` with interface-compatible TapeOut harnesses and free faucet `OKB` (`https://www.okx.com/xlayer/faucet`).
+
+```bash
+# Dry-run deployment simulation against live X Layer Testnet (1952)
+node scripts/deploy-testnet.mjs --dry-run
+
+# Live Testnet broadcast (requires free faucet OKB on 1952)
+XLAYER_TESTNET_PRIVATE_KEY=0x... node scripts/deploy-testnet.mjs
+
+# Verify chunked DeWEB SiteRegistry upload + byte-for-byte SHA-256 readback on forked X Layer 196
+node scripts/publish-deweb.mjs --dry-run-fork
+```
+
 ---
 
 ## Honest Scope & Current Status
 
 - **Completed (Gate 0 & Gate 1):** Live TapeOut/X Layer verification, `ClearGateVault.sol` & `ClearGateNaive.sol`, EIP-712 voucher & batch settlement engine, 13 unit tests, 4 invariant/fuzz suites (`256` runs / `8,192` calls / `0` reverts), and X Layer mainnet fork test.
 - **Completed (Phase 2 / Gate 2):** Off-chain HTTP 402 merchant (`offchain/`), 12-to-1 batched `VoucherSettler`, prompt-injection contrast harness (`ClearGateNaive` leak vs `ClearGateVault` `RECIPIENT_NOT_ALLOWED`), sub-`150 KB` DeWEB React frontend (`/`, `/try`, `/verify`) verified on live local Anvil + X Layer `196` fork. *(Agent demo runs deterministically offline or with live LLM when `GEMINI_API_KEY` / `OPENAI_API_KEY` is provided.)*
-- **Pending (Phase 3):** Optional Tier 2 integrations, live broadcast deployment on X Layer Mainnet (`196`), and DeWEB upload (`SiteRegistry`).
+- **Completed (Phase 3 Testnet & Tier 2 Tooling):** Interactive `mcp/` server (`get_card_status`, `check_before_sign`, `prepare_signed_voucher`) & SDK (`7/7` `node --test` passing), X Layer Testnet (`1952`) deploy pipeline + web preset + `OKLink` explorer support (`DeployClearGateTestnet.s.sol` simulation verified at `~0.000295 OKB`), and DeWEB `SiteRegistry` chunked publisher verified byte-for-byte on forked X Layer `196`.
+- **Pending On-Chain Broadcasts:** Live Testnet (`1952`) broadcast waiting for a wallet funded from OKX Testnet Faucet; live Mainnet (`196`) deployment + real DeWEB upload scheduled after Testnet verification.
