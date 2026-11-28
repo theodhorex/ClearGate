@@ -9,6 +9,8 @@ ClearGate separates **collateral & spending authority** from an AI agent's hot s
 
 ---
 
+> Reviewing this project? [JUDGES.md](JUDGES.md) maps every claim to a command and lists the honest limits (including that nothing has been broadcast to a live network yet).
+
 ## Repository Structure
 
 ```text
