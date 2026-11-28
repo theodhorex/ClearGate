@@ -5,6 +5,7 @@ contracts/cache/
 contracts/broadcast/
 web/dist/
 dist/
+*.tsbuildinfo
 .env
 .env.*
 *.key
