@@ -1,0 +1,44 @@
+{
+  "publishedAt": "2026-11-28T23:10:10.496Z",
+  "mode": "fork-196-dry-run",
+  "siteRegistry": "0xd6EFb7adCc9c83dC4924Ad56f6a8E4e969b9ADB6",
+  "containerAddress": "0xE2E5FfD861C8a0b50Ce21A7bcbDD6Bb5aaC250aB",
+  "totalBytes": 92330,
+  "totalGasUsed": "21547208",
+  "fallbackTxHash": "0x45fdd7339906229bb649942f2df6b80eaf02a7232bcd25b5345582e32e456f59",
+  "files": [
+    {
+      "sitePath": "/assets/index-D2RTy6v3.js",
+      "bytes": 82109,
+      "chunks": 4,
+      "sha256": "0x3e6f482a543932cf0d3bc25ab7a86a3e0cb769c6da8850531993d26be3e3e6b5",
+      "verifiedMatch": true,
+      "txHashes": [
+        "0xad4f1d6570616b81a4ef5d0388d8ca0ff07df979db23227ac9da4805aa398b19",
+        "0x9ed4cc1a404a1b320c9331b1bd1d5a74e204baa24a4451522a88416ce6b89a08",
+        "0x1e0009b08df9ce703debe16f95fc1526c75e821094f501746ee7f1c30863da7c",
+        "0x66ed29b4d779928956760a04166165e661b574daaa004c1246e0edde6773f3b8"
+      ]
+    },
+    {
+      "sitePath": "/assets/index-fTzb81vz.css",
+      "bytes": 9342,
+      "chunks": 1,
+      "sha256": "0xee087f3071804894d8b126519293c4350f8fcc3bf9efffffe32d82c7c2ee4fe2",
+      "verifiedMatch": true,
+      "txHashes": [
+        "0x94c90348c0e104f4400f19fc6bdef6440ba91f9973987c413ac6ecdda1232060"
+      ]
+    },
+    {
+      "sitePath": "/index.html",
+      "bytes": 879,
+      "chunks": 1,
+      "sha256": "0xf34bf5362546c276d759c8077668b9777276a43fee6407f8680ecf18fa32d4b4",
+      "verifiedMatch": true,
+      "txHashes": [
+        "0x78b78c5eb8dcc6ad16b6dc33c38a548bb48f3fce0a98d7b95f4c6a5adc22e944"
+      ]
+    }
+  ]
+}
