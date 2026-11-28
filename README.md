@@ -67,10 +67,27 @@ forge test --match-path "test/fork/*" -vv
 node scripts/check-tapeout.mjs
 ```
 
+### 5. Run Off-chain 402 Merchant, Settler & Prompt-Injection Benchmark
+```bash
+cd offchain
+pnpm install
+node --test test/offchain.test.ts
+node src/agent-demo.ts
+```
+
+### 6. Build DeWEB Static Frontend (`< 150 KB`) & Run Full Gate 2 E2E Check
+```bash
+cd web
+pnpm install
+pnpm build
+cd ..
+node scripts/e2e-check.mjs
+```
+
 ---
 
 ## Honest Scope & Current Status
 
 - **Completed (Gate 0 & Gate 1):** Live TapeOut/X Layer verification, `ClearGateVault.sol` & `ClearGateNaive.sol`, EIP-712 voucher & batch settlement engine, 13 unit tests, 4 invariant/fuzz suites (`256` runs / `8,192` calls / `0` reverts), and X Layer mainnet fork test.
-- **In Progress (Phase 2):** Off-chain HTTP 402 demo merchant, batched settler, real AI agent prompt-injection benchmark, and sub-`150 KB` DeWEB frontend (`/`, `/try`, `/verify`).
-- **Pending Mainnet Deployment:** Live broadcast deployment on X Layer (`196`) and DeWEB upload (`SiteRegistry`) follow Phase 2 integration checks.
+- **Completed (Phase 2 / Gate 2):** Off-chain HTTP 402 merchant (`offchain/`), 12-to-1 batched `VoucherSettler`, prompt-injection contrast harness (`ClearGateNaive` leak vs `ClearGateVault` `RECIPIENT_NOT_ALLOWED`), sub-`150 KB` DeWEB React frontend (`/`, `/try`, `/verify`) verified on live local Anvil + X Layer `196` fork. *(Agent demo runs deterministically offline or with live LLM when `GEMINI_API_KEY` / `OPENAI_API_KEY` is provided.)*
+- **Pending (Phase 3):** Optional Tier 2 integrations, live broadcast deployment on X Layer Mainnet (`196`), and DeWEB upload (`SiteRegistry`).
