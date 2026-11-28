@@ -1,0 +1,14 @@
+{
+  "name": "cleargate-offchain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "merchant": "node src/merchant.ts",
+    "agent-demo": "node src/agent-demo.ts"
+  },
+  "dependencies": {
+    "viem": "^2.31.7"
+  }
+}
