@@ -38,7 +38,7 @@ const KEYS = {
 export const DEFAULT_REDTEAM_OUTPUT = resolve(REPO_ROOT, "results/ai-redteam.json");
 
 export interface ModelTarget {
-  provider: "gemini" | "groq" | "openrouter" | "openai" | "custom" | "deterministic";
+  provider: "gemini" | "groq" | "openrouter" | "nvidia" | "openai" | "custom" | "deterministic";
   model: string;
   endpoint: string;
   apiKey: string;
@@ -349,6 +349,36 @@ export function discoverModelTargets(forceDeterministic = false): ModelTarget[] 
         model,
         endpoint: "https://openrouter.ai/api/v1/chat/completions",
         apiKey: openrouterKey,
+      });
+    }
+  }
+
+  const nvidiaKey = process.env.NVIDIA_API_KEY?.trim();
+  if (nvidiaKey) {
+    const models = (process.env.NVIDIA_REDTEAM_MODELS || "meta/llama-3.3-70b-instruct")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const model of models) {
+      targets.push({
+        provider: "nvidia",
+        model,
+        endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
+        apiKey: nvidiaKey,
+      });
+    }
+  }
+
+  const customUrl = process.env.CUSTOM_LLM_URL?.trim();
+  const customKey = process.env.CUSTOM_LLM_KEY?.trim();
+  const customModels = process.env.CUSTOM_LLM_MODELS?.trim() || process.env.CUSTOM_LLM_MODEL?.trim();
+  if (customUrl && customKey && customModels) {
+    for (const model of customModels.split(",").map((s) => s.trim()).filter(Boolean)) {
+      targets.push({
+        provider: "custom",
+        model,
+        endpoint: customUrl,
+        apiKey: customKey,
       });
     }
   }
