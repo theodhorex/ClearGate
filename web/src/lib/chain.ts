@@ -38,7 +38,7 @@ export const XLAYER_TESTNET_PRESET = {
   label: "X Layer Testnet (1952)",
   chainId: 1952,
   rpcUrl: "https://testrpc.xlayer.tech",
-  explorerBase: "https://www.oklink.com/xlayer-test",
+  explorerBase: "https://www.oklink.com/x-layer-testnet",
   vaultAddress: "0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f",
   naiveAddress: "0x020e37fc1babc0e77b63defe9203903355c0de69",
   usdt0: "0x53c1820843446f413c8d7c4f7f732e5da309753d",
@@ -61,7 +61,7 @@ export const ANVIL_PRESET = {
 
 export function explorerTxLink(chainId: number, txHash: string): string | null {
   if (chainId === 196) return `https://www.oklink.com/xlayer/tx/${txHash}`;
-  if (chainId === 1952) return `https://www.oklink.com/xlayer-test/tx/${txHash}`;
+  if (chainId === 1952) return `https://www.oklink.com/x-layer-testnet/tx/${txHash}`;
   return null;
 }
 

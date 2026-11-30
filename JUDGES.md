@@ -26,10 +26,10 @@ Requires Foundry (`forge`, `anvil`) and Node ≥ 20 (developed on Node 26).
 | 8 | MCP server/SDK refuses to sign when the card would refuse | `cd mcp && node --test test/mcp.test.ts` | 7 tests pass |
 | 9 | Frontend fits DeWEB budget with zero external assets | `cd web && pnpm build` then `node scripts/e2e-check.mjs` | `web/dist` = 92,330 bytes (4 × 24 KB chunks), no external URLs |
 | 10 | DeWEB upload path works byte-for-byte | `node scripts/publish-deweb.mjs --dry-run-fork` | 3 files uploaded to a **fork** of the real `SiteRegistry`; SHA-256 read back from chain matches |
-| 11 | Live X Layer Testnet (1952) deployment & Demo Card #1 funded (`100 USDT0`) | `https://www.oklink.com/xlayer-test/tx/0xcc6c3792679508cebc3258b619816722578f9d7f2b3e2b2cbe6d3597408dec56` | `ClearGateVault` live at `0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f`; `cardId=1` active & verifiable via RPC/UI |
+| 11 | Live X Layer Testnet (1952) deployment & Demo Card #1 funded (`100 USDT0`) | `https://www.oklink.com/x-layer-testnet/tx/0xcc6c3792679508cebc3258b619816722578f9d7f2b3e2b2cbe6d3597408dec56` | `ClearGateVault` live at `0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f`; `cardId=1` active & verifiable via RPC/UI |
 
 ## Live Testnet Deployment (X Layer Testnet · Chain ID 1952)
-- `ClearGateVault`: `0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f` ([OKLink](https://www.oklink.com/xlayer-test/address/0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f))
+- `ClearGateVault`: `0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f` ([OKLink](https://www.oklink.com/x-layer-testnet/address/0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f))
 - `ClearGateNaive`: `0x020e37fc1babc0e77b63defe9203903355c0de69`
 - `USDT0` (Testnet harness): `0x53c1820843446f413c8d7c4f7f732e5da309753d`
 - `MockTapeOutProcessor`: `0xb46b49f5b6493e1b6178469320eb166da4b16b78`

@@ -17,7 +17,7 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 const CONTRACTS_DIR = path.join(REPO_ROOT, "contracts");
 const TESTNET_RPC = process.env.XLAYER_TESTNET_RPC_URL || "https://testrpc.xlayer.tech";
 const TESTNET_CHAIN_ID = 1952;
-const OKLINK_TESTNET = "https://www.oklink.com/xlayer-test";
+const OKLINK_TESTNET = "https://www.oklink.com/x-layer-testnet";
 
 function loadOptionalDotEnv() {
   const envPath = path.join(REPO_ROOT, ".env");

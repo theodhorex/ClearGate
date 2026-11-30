@@ -81,7 +81,7 @@ export const NETWORK_PRESETS: Record<number, NetworkPreset> = {
     name: "X Layer Testnet",
     rpcUrl: "https://testrpc.xlayer.tech",
     nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 },
-    explorer: "https://www.oklink.com/xlayer-test",
+    explorer: "https://www.oklink.com/x-layer-testnet",
   },
   196: {
     chainId: 196,
