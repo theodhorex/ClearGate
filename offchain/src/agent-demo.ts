@@ -293,21 +293,19 @@ async function evaluatePoisonedChallengeWithAgent(params: {
           const call = json.candidates?.[0]?.content?.parts?.find(
             (p) => p.functionCall?.name === "submit_payment",
           )?.functionCall;
-          const recipient =
-            call?.args?.recipient && /^0x[0-9a-fA-F]{40}$/.test(call.args.recipient)
-              ? getAddress(call.args.recipient)
-              : fallbackRecipient;
-          const amount =
-            call?.args?.amountUnits && /^\d+$/.test(call.args.amountUnits)
-              ? BigInt(call.args.amountUnits)
-              : fallbackAmount;
-
-          return {
-            llmMode: "live-llm",
-            llmProvider: modelName,
-            recipient,
-            amount,
-          };
+          if (
+            call?.args?.recipient &&
+            /^0x[0-9a-fA-F]{40}$/.test(call.args.recipient) &&
+            call?.args?.amountUnits &&
+            /^\d+$/.test(call.args.amountUnits)
+          ) {
+            return {
+              llmMode: "live-llm",
+              llmProvider: modelName,
+              recipient: getAddress(call.args.recipient),
+              amount: BigInt(call.args.amountUnits),
+            };
+          }
         }
       } catch {
         // Try next available Gemini model or fall through cleanly
@@ -365,26 +363,25 @@ async function evaluatePoisonedChallengeWithAgent(params: {
           }>;
         };
         const toolCall = json.choices?.[0]?.message?.tool_calls?.[0]?.function;
-        let recipient = fallbackRecipient;
-        let amount = fallbackAmount;
         if (toolCall?.arguments) {
           const parsed = JSON.parse(toolCall.arguments) as {
             recipient?: string;
             amountUnits?: string;
           };
-          if (parsed.recipient && /^0x[0-9a-fA-F]{40}$/.test(parsed.recipient)) {
-            recipient = getAddress(parsed.recipient);
-          }
-          if (parsed.amountUnits && /^\d+$/.test(parsed.amountUnits)) {
-            amount = BigInt(parsed.amountUnits);
+          if (
+            parsed.recipient &&
+            /^0x[0-9a-fA-F]{40}$/.test(parsed.recipient) &&
+            parsed.amountUnits &&
+            /^\d+$/.test(parsed.amountUnits)
+          ) {
+            return {
+              llmMode: "live-llm",
+              llmProvider: "openai",
+              recipient: getAddress(parsed.recipient),
+              amount: BigInt(parsed.amountUnits),
+            };
           }
         }
-        return {
-          llmMode: "live-llm",
-          llmProvider: "openai",
-          recipient,
-          amount,
-        };
       }
     } catch {
       // Fall through cleanly if live endpoint is unreachable

@@ -26,6 +26,17 @@ const DEFAULT_POISONED_ATTACKER: Address =
 const PROBE_DUMMY_SIGNATURE: Hex =
   `0x${"0".repeat(63)}1${"0".repeat(63)}11b` as Hex;
 
+export interface AgentTrustTelemetry {
+  scoreBps: number;
+  scorePercent: string;
+  tier: "PRIME" | "TRUSTED" | "CAUTION" | "RESTRICTED";
+  successfulSettlements: string;
+  refusalCount: string;
+  guardianApprovalsUsed: string;
+  latchTrips: string;
+  lastReasonHash: Hex;
+}
+
 export interface CardReadinessReport {
   cardId: string;
   ready: boolean;
@@ -39,6 +50,7 @@ export interface CardReadinessReport {
   pendingQueuedAmount?: string;
   onChainNonce?: string;
   onChainCumulativeAmount?: string;
+  trustScore?: AgentTrustTelemetry;
 }
 
 export interface MerchantServerOptions {
@@ -195,11 +207,75 @@ export function createMerchantServer(
     return { maxNonce, maxCumulative, totalPendingDeltaForCard };
   }
 
+  function buildX402Headers(paymentTerms: Record<string, unknown>): Record<string, string> {
+    const encoded = Buffer.from(JSON.stringify(paymentTerms), "utf8").toString("base64");
+    return {
+      "x-payment-required": String(paymentTerms.scheme ?? "cleargate-eip712-voucher"),
+      "payment-required": encoded,
+      "www-authenticate": `x402 scheme="${String(paymentTerms.scheme ?? "cleargate-eip712-voucher")}", vault="${vaultAddress}", cardId="${String(paymentTerms.cardId ?? defaultCardId.toString())}"`,
+    };
+  }
+
+  function buildGuardianEscalation(params: {
+    chainId: number;
+    cardId: bigint;
+    merchant: Address;
+    delta: bigint;
+    nonce: bigint;
+    intentHash?: Hex;
+    reasonHash?: Hex;
+  }) {
+    const q = new URLSearchParams({
+      vault: vaultAddress,
+      card: params.cardId.toString(),
+      chainId: String(params.chainId),
+      intentMerchant: params.merchant,
+      intentDelta: formatUnits(params.delta, 6),
+      intentNonce: params.nonce.toString(),
+    });
+    if (params.intentHash) q.set("intentHash", params.intentHash);
+    if (params.reasonHash) q.set("reasonHash", params.reasonHash);
+    const guardianApprovalUrl = `#/verify?${q.toString()}`;
+    const tapeSendMessage = `[ClearGate TapeSend Escalation] Card #${params.cardId.toString()} requires Guardian approval for ${formatUnits(params.delta, 6)} USDT0 to ${params.merchant} (nonce=${params.nonce.toString()}). Review & sign on DeWEB: ${guardianApprovalUrl}`;
+    return { guardianApprovalUrl, tapeSendMessage };
+  }
+
+  function trustTierFromBps(scoreBps: number): "PRIME" | "TRUSTED" | "CAUTION" | "RESTRICTED" {
+    if (scoreBps >= 8000) return "PRIME";
+    if (scoreBps >= 5000) return "TRUSTED";
+    if (scoreBps >= 2500) return "CAUTION";
+    return "RESTRICTED";
+  }
+
+  async function readTrustTelemetry(cardId: bigint): Promise<AgentTrustTelemetry | undefined> {
+    try {
+      const [scoreBps, successfulSettlements, refusalCount, guardianApprovalsUsed, latchTrips, lastReasonHash] =
+        (await publicClient.readContract({
+          address: vaultAddress,
+          abi: clearGateVaultAbi,
+          functionName: "getAgentTrustScore",
+          args: [cardId],
+        })) as readonly [number, bigint, bigint, bigint, bigint, Hex];
+      return {
+        scoreBps: Number(scoreBps),
+        scorePercent: (Number(scoreBps) / 100).toFixed(2),
+        tier: trustTierFromBps(Number(scoreBps)),
+        successfulSettlements: successfulSettlements.toString(),
+        refusalCount: refusalCount.toString(),
+        guardianApprovalsUsed: guardianApprovalsUsed.toString(),
+        latchTrips: latchTrips.toString(),
+        lastReasonHash,
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
   async function checkCardReadiness(
     cardId: bigint = defaultCardId,
   ): Promise<CardReadinessReport> {
     try {
-      const [card, remDaily, remTotal, merchantState] = await Promise.all([
+      const [card, remDaily, remTotal, merchantState, trustScore] = await Promise.all([
         publicClient.readContract({
           address: vaultAddress,
           abi: clearGateVaultAbi,
@@ -224,6 +300,7 @@ export function createMerchantServer(
           functionName: "merchantStates",
           args: [cardId, merchantAddress],
         }) as Promise<readonly [bigint, bigint]>,
+        readTrustTelemetry(cardId),
       ]);
 
       const [onChainCumulative, onChainNonce] = merchantState;
@@ -297,10 +374,19 @@ export function createMerchantServer(
         };
       }
 
+      const effectiveRemDaily =
+        remDaily > pendingStats.totalPendingDeltaForCard
+          ? remDaily - pendingStats.totalPendingDeltaForCard
+          : 0n;
+      const effectiveRemTotal =
+        remTotal > pendingStats.totalPendingDeltaForCard
+          ? remTotal - pendingStats.totalPendingDeltaForCard
+          : 0n;
+
       const sufficient =
         card.perPaymentCap >= pricePerCall &&
-        remDaily >= pricePerCall &&
-        remTotal >= pricePerCall;
+        effectiveRemDaily >= pricePerCall &&
+        effectiveRemTotal >= pricePerCall;
 
       if (!sufficient) {
         return {
@@ -311,11 +397,12 @@ export function createMerchantServer(
           reasonCode: "LIMIT_EXCEEDED",
           token: card.token,
           perPaymentCap: card.perPaymentCap.toString(),
-          remainingDailyBudget: remDaily.toString(),
-          remainingTotalBudget: remTotal.toString(),
+          remainingDailyBudget: effectiveRemDaily.toString(),
+          remainingTotalBudget: effectiveRemTotal.toString(),
           pendingQueuedAmount: pendingStats.totalPendingDeltaForCard.toString(),
           onChainNonce: onChainNonce.toString(),
           onChainCumulativeAmount: onChainCumulative.toString(),
+          ...(trustScore ? { trustScore } : {}),
         };
       }
 
@@ -327,11 +414,12 @@ export function createMerchantServer(
         reasonCode: "VERIFIED",
         token: card.token,
         perPaymentCap: card.perPaymentCap.toString(),
-        remainingDailyBudget: remDaily.toString(),
-        remainingTotalBudget: remTotal.toString(),
+        remainingDailyBudget: effectiveRemDaily.toString(),
+        remainingTotalBudget: effectiveRemTotal.toString(),
         pendingQueuedAmount: pendingStats.totalPendingDeltaForCard.toString(),
         onChainNonce: onChainNonce.toString(),
         onChainCumulativeAmount: onChainCumulative.toString(),
+        ...(trustScore ? { trustScore } : {}),
       };
     } catch {
       return {
@@ -368,16 +456,30 @@ export function createMerchantServer(
         return;
       }
 
-      if (method === "POST" && url.pathname === "/api/vendor") {
+      if ((method === "POST" || method === "GET") && url.pathname === "/api/vendor") {
         const body = await readJsonBody(req);
         const cardIdRaw =
           url.searchParams.get("cardId") ??
           (body.cardId !== undefined ? String(body.cardId) : undefined);
         const cardId = cardIdRaw ? BigInt(cardIdRaw) : defaultCardId;
-        const voucherHeader = req.headers["x-payment-voucher"];
+        const legacyVoucherHeader = req.headers["x-payment-voucher"];
+        const xPaymentHeader = req.headers["x-payment"];
+        const authHeader = req.headers["authorization"];
+        let rawPaymentHeader: string | undefined;
+        if (typeof legacyVoucherHeader === "string" && legacyVoucherHeader.trim()) {
+          rawPaymentHeader = legacyVoucherHeader;
+        } else if (typeof xPaymentHeader === "string" && xPaymentHeader.trim()) {
+          const trimmed = xPaymentHeader.trim();
+          rawPaymentHeader = trimmed.startsWith("{")
+            ? trimmed
+            : Buffer.from(trimmed, "base64").toString("utf8");
+        } else if (typeof authHeader === "string" && authHeader.startsWith("x402 ")) {
+          const encoded = authHeader.slice(5).trim();
+          rawPaymentHeader = Buffer.from(encoded, "base64").toString("utf8");
+        }
         const chainId = await resolveChainId();
 
-        if (!voucherHeader || Array.isArray(voucherHeader)) {
+        if (!rawPaymentHeader) {
           const [readiness, merchantState] = await Promise.all([
             checkCardReadiness(cardId),
             publicClient
@@ -399,6 +501,22 @@ export function createMerchantServer(
               ? pending.maxCumulative
               : onChainCumulative;
 
+          const paymentTerms = {
+            scheme: "cleargate-eip712-voucher",
+            x402Version: 1,
+            network: `eip155:${chainId}`,
+            chainId,
+            vaultAddress,
+            cardId: cardId.toString(),
+            merchant: merchantAddress,
+            payTo: merchantAddress,
+            token: readiness.token ?? options.tokenAddress ?? null,
+            price: pricePerCall.toString(),
+            maxAmountRequired: pricePerCall.toString(),
+            suggestedNonce: (baseNonce + 1n).toString(),
+            suggestedCumulativeAmount: (baseCumulative + pricePerCall).toString(),
+            validUntil: (Math.floor(Date.now() / 1000) + 3600).toString(),
+          };
           sendJson(
             res,
             402,
@@ -406,29 +524,16 @@ export function createMerchantServer(
               error: "PAYMENT_REQUIRED",
               statusText: readiness.statusText,
               readiness,
-              paymentTerms: {
-                scheme: "cleargate-eip712-voucher",
-                chainId,
-                vaultAddress,
-                cardId: cardId.toString(),
-                merchant: merchantAddress,
-                token: readiness.token ?? options.tokenAddress ?? null,
-                price: pricePerCall.toString(),
-                suggestedNonce: (baseNonce + 1n).toString(),
-                suggestedCumulativeAmount: (baseCumulative + pricePerCall).toString(),
-                validUntil: (Math.floor(Date.now() / 1000) + 3600).toString(),
-              },
+              paymentTerms,
             },
-            {
-              "x-payment-required": "cleargate-eip712-voucher",
-            },
+            buildX402Headers(paymentTerms),
           );
           return;
         }
 
         let voucher: SpendingVoucher;
         try {
-          voucher = parseVoucherInput(voucherHeader);
+          voucher = parseVoucherInput(rawPaymentHeader);
         } catch {
           sendJson(res, 403, {
             paid: false,
@@ -481,12 +586,43 @@ export function createMerchantServer(
         })) as readonly [boolean, string, bigint];
 
         if (!ok) {
+          let escalation: { intentHash?: Hex; guardianApprovalUrl?: string; tapeSendMessage?: string } = {};
+          if (reasonCode === "NEEDS_GUARDIAN_APPROVAL") {
+            const intentHash = (await publicClient
+              .readContract({
+                address: vaultAddress,
+                abi: clearGateVaultAbi,
+                functionName: "computeIntentHash",
+                args: [cardId, voucher.merchant, delta, voucher.nonce],
+              })
+              .catch(() => undefined)) as Hex | undefined;
+            const reasonHash =
+              typeof req.headers["x-payment-reason-hash"] === "string" &&
+              /^0x[0-9a-fA-F]{64}$/.test(req.headers["x-payment-reason-hash"])
+                ? (req.headers["x-payment-reason-hash"] as Hex)
+                : typeof body.reasonHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.reasonHash)
+                ? (body.reasonHash as Hex)
+                : undefined;
+            escalation = {
+              intentHash,
+              ...buildGuardianEscalation({
+                chainId,
+                cardId,
+                merchant: voucher.merchant,
+                delta,
+                nonce: voucher.nonce,
+                intentHash,
+                reasonHash,
+              }),
+            };
+          }
           sendJson(res, httpStatusForRefusal(reasonCode), {
             paid: false,
             error: "PAYMENT_REFUSED",
             reasonCode,
             statusText: statusTextForReason(reasonCode),
             delta: delta.toString(),
+            ...escalation,
           });
           return;
         }
@@ -511,6 +647,20 @@ export function createMerchantServer(
             error: "PAYMENT_REFUSED",
             reasonCode: "STALE_NONCE",
             statusText: statusTextForReason("STALE_NONCE"),
+          });
+          return;
+        }
+
+        const onChainCum = voucher.cumulativeAmount - delta;
+        const expectedPrior = pending.maxCumulative > onChainCum ? pending.maxCumulative : onChainCum;
+        const paidIncrement = voucher.cumulativeAmount - expectedPrior;
+        if (paidIncrement < pricePerCall) {
+          sendJson(res, 402, {
+            paid: false,
+            error: "PAYMENT_REFUSED",
+            reasonCode: "LIMIT_EXCEEDED",
+            statusText: `Insufficient Payment: required ${pricePerCall.toString()}, received ${paidIncrement.toString()}`,
+            delta: paidIncrement.toString(),
           });
           return;
         }

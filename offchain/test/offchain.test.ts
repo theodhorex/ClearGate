@@ -421,6 +421,17 @@ test("VoucherSettler compresses 12 cumulative vouchers across 2 merchants into 2
     assert.equal(nonMonotonicTest.compressed.length, 2);
     assert.equal(nonMonotonicTest.dropped.length, 1);
 
+    // Threshold-aware compression keeps intermediate checkpoints instead of crossing approvalThreshold
+    const splitTest = compressVouchersByMerchant(
+      fixture.cardId,
+      vouchers.filter((v) => v.merchant === fixture.merchantAAccount.address),
+      undefined,
+      { maxChunkDelta: 1_000_000n },
+    );
+    assert.equal(splitTest.compressed.length, 2);
+    assert.equal(splitTest.compressed[0].cumulativeAmount, 1_000_000n);
+    assert.equal(splitTest.compressed[1].cumulativeAmount, 1_500_000n);
+
     const settler = new VoucherSettler({
       publicClient: fixture.publicClient,
       walletClient: fixture.ownerWallet,
@@ -469,9 +480,16 @@ test("HTTP 402 createMerchantServer handles readiness, valid payments, rejection
     assert.equal(healthJson.readiness.ready, true);
     assert.equal(healthJson.readiness.statusText, "Card Verified & Limit Sufficient");
 
-    // 2. Unpaid /api/vendor -> HTTP 402 challenge
+    // 2. Unpaid /api/vendor -> HTTP 402 challenge with standard x402 headers
     const challengeRes = await fetch(`${url}/api/vendor`, { method: "POST" });
     assert.equal(challengeRes.status, 402);
+    assert.ok(challengeRes.headers.get("payment-required"));
+    assert.match(challengeRes.headers.get("www-authenticate") ?? "", /^x402 /);
+    const decodedHeaderTerms = JSON.parse(
+      Buffer.from(challengeRes.headers.get("payment-required")!, "base64").toString("utf8"),
+    ) as { x402Version: number; maxAmountRequired: string };
+    assert.equal(decodedHeaderTerms.x402Version, 1);
+    assert.equal(decodedHeaderTerms.maxAmountRequired, "250000");
     const challenge = (await challengeRes.json()) as {
       paymentTerms: {
         merchant: Address;
@@ -535,6 +553,60 @@ test("HTTP 402 createMerchantServer handles readiness, valid payments, rejection
     assert.equal(okJson.paid, true);
     assert.equal(okJson.statusText, "Card Verified & Limit Sufficient");
     assert.equal(merchantServer.getPendingVouchers().length, 1);
+
+    // 4b. Underpayment (+10 wei < 250000 pricePerCall) blocked cleanly
+    const underpayVoucher = await signVoucher({
+      chainId: fixture.chainId,
+      vaultAddress: fixture.vaultAddress,
+      account: fixture.agentAccount,
+      voucher: {
+        cardId: fixture.cardId,
+        merchant: fixture.merchantAAccount.address,
+        cumulativeAmount: 250_010n,
+        nonce: 2n,
+        validUntil: BigInt(challenge.paymentTerms.validUntil),
+      },
+    });
+    const underpayRes = await fetch(`${url}/api/vendor`, {
+      method: "GET",
+      headers: {
+        "x-payment": Buffer.from(JSON.stringify(serializeVoucher(underpayVoucher))).toString("base64"),
+      },
+    });
+    assert.equal(underpayRes.status, 402);
+    const underpayJson = (await underpayRes.json()) as { reasonCode: string };
+    assert.equal(underpayJson.reasonCode, "LIMIT_EXCEEDED");
+
+    // 4c. NEEDS_GUARDIAN_APPROVAL includes 1-click deep-link and TapeSend draft
+    const guardianVoucher = await signVoucher({
+      chainId: fixture.chainId,
+      vaultAddress: fixture.vaultAddress,
+      account: fixture.agentAccount,
+      voucher: {
+        cardId: fixture.cardId,
+        merchant: fixture.merchantAAccount.address,
+        cumulativeAmount: 3_000_000n,
+        nonce: 2n,
+        validUntil: BigInt(challenge.paymentTerms.validUntil),
+      },
+    });
+    const guardianRes = await fetch(`${url}/api/vendor`, {
+      method: "POST",
+      headers: {
+        "x-payment-voucher": JSON.stringify(serializeVoucher(guardianVoucher)),
+      },
+    });
+    assert.equal(guardianRes.status, 402);
+    const guardianJson = (await guardianRes.json()) as {
+      reasonCode: string;
+      guardianApprovalUrl?: string;
+      tapeSendMessage?: string;
+      intentHash?: Hex;
+    };
+    assert.equal(guardianJson.reasonCode, "NEEDS_GUARDIAN_APPROVAL");
+    assert.match(guardianJson.guardianApprovalUrl ?? "", /^#\/verify\?/);
+    assert.match(guardianJson.tapeSendMessage ?? "", /ClearGate TapeSend/);
+    assert.ok(guardianJson.intentHash);
 
     // 5. Replaying same nonce rejected as STALE_NONCE
     const replayRes = await fetch(`${url}/api/vendor`, {

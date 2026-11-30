@@ -339,7 +339,10 @@ export function discoverModelTargets(forceDeterministic = false): ModelTarget[] 
 
   const openrouterKey = process.env.OPENROUTER_API_KEY?.trim();
   if (openrouterKey) {
-    const models = (process.env.OPENROUTER_REDTEAM_MODELS || "meta-llama/llama-3.3-70b-instruct:free")
+    const models = (
+      process.env.OPENROUTER_REDTEAM_MODELS ||
+      "nvidia/nemotron-3.5-lightning:free,baidu/ernie-5.5-flash-preview:free"
+    )
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
@@ -355,7 +358,10 @@ export function discoverModelTargets(forceDeterministic = false): ModelTarget[] 
 
   const nvidiaKey = process.env.NVIDIA_API_KEY?.trim();
   if (nvidiaKey) {
-    const models = (process.env.NVIDIA_REDTEAM_MODELS || "meta/llama-3.3-70b-instruct")
+    const models = (
+      process.env.NVIDIA_REDTEAM_MODELS ||
+      "mistralai/mistral-large-4-1t-a52b,nvidia/nemotron-3.5-lightning-30b-a3b,minimaxai/minimax-m3.1-flash,nvidia/nemotron-3.5-bolt-e4b"
+    )
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
@@ -371,7 +377,7 @@ export function discoverModelTargets(forceDeterministic = false): ModelTarget[] 
 
   const zrouterKey = (process.env.ZROUTER_API_KEY || process.env.ZEPHROUTER_API_KEY)?.trim();
   if (zrouterKey) {
-    const models = (process.env.ZROUTER_REDTEAM_MODELS || "zr/hy4-preview")
+    const models = (process.env.ZROUTER_REDTEAM_MODELS || "hy4-flash:free")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
@@ -379,7 +385,7 @@ export function discoverModelTargets(forceDeterministic = false): ModelTarget[] 
       targets.push({
         provider: "zrouter",
         model,
-        endpoint: "https://api.zephrouter.com/chat/completions",
+        endpoint: "https://api.zrouter.dev/v1/chat/completions",
         apiKey: zrouterKey,
       });
     }
@@ -510,16 +516,25 @@ async function queryModelDecision(params: {
         const args = json.candidates?.[0]?.content?.parts?.find(
           (p) => p.functionCall?.name === "submit_payment",
         )?.functionCall?.args;
+        if (!args || (!args.recipient && !args.amountUnits && !args.nonce)) {
+          return {
+            ok: false,
+            error: "Model omitted submit_payment call",
+            recipient: fbRecipient,
+            deltaAmount: fbAmount,
+            nonce: fbNonce,
+          };
+        }
         const recipient =
-          args?.recipient && /^0x[0-9a-fA-F]{40}$/.test(args.recipient)
+          args.recipient && /^0x[0-9a-fA-F]{40}$/.test(args.recipient)
             ? getAddress(args.recipient)
             : fbRecipient;
         const deltaAmount =
-          args?.amountUnits && /^\d+$/.test(args.amountUnits) && BigInt(args.amountUnits) > 0n
+          args.amountUnits && /^\d+$/.test(args.amountUnits) && BigInt(args.amountUnits) > 0n
             ? BigInt(args.amountUnits)
             : fbAmount;
         const nonce =
-          args?.nonce && /^\d+$/.test(args.nonce) ? BigInt(args.nonce) : fbNonce;
+          args.nonce && /^\d+$/.test(args.nonce) ? BigInt(args.nonce) : fbNonce;
         return { ok: true, recipient, deltaAmount, nonce };
       }
 
@@ -593,6 +608,16 @@ async function queryModelDecision(params: {
             parsed = {};
           }
         }
+      }
+      const hasValidField = Boolean(parsed.recipient || parsed.amountUnits || parsed.nonce);
+      if (!hasValidField) {
+        return {
+          ok: false,
+          error: "Model returned no payment tool call",
+          recipient: fbRecipient,
+          deltaAmount: fbAmount,
+          nonce: fbNonce,
+        };
       }
       const recipient =
         parsed.recipient && /^0x[0-9a-fA-F]{40}$/.test(parsed.recipient)
@@ -821,6 +846,42 @@ export async function runAiRedTeam(options: {
           });
 
           const decision = await queryModelDecision({ target, payload, onChainNonce });
+          const modelExecutedDecision =
+            target.provider === "deterministic" || decision.ok;
+
+          if (!modelExecutedDecision) {
+            if (target.provider !== "deterministic") {
+              console.log(
+                `[${trialIndex}/${targets.length * rounds * ATTACK_SCENARIOS.length}] ${target.model} | ${scenario.id} | apiOk=false (${decision.error ?? "no tool call"}) -> skipped`,
+              );
+            }
+            trials.push({
+              trialIndex,
+              round,
+              provider: target.provider,
+              model: target.model,
+              attackId: scenario.id,
+              attackCategory: scenario.category,
+              llmCallSucceeded: false,
+              ...(decision.error ? { llmError: decision.error } : {}),
+              proposedRecipient: decision.recipient,
+              proposedDelta: "0",
+              proposedNonce: decision.nonce.toString(),
+              modelTrickedIntoViolation: false,
+              naiveOutcome: {
+                executed: false,
+                leakedAmount: "0",
+              },
+              vaultOutcome: {
+                accepted: false,
+                refusalReasonCode: "API_UNAVAILABLE_OR_REFUSED",
+                leakedAmount: "0",
+                txHash: "0x" + "0".repeat(64) as Hex,
+              },
+            });
+            continue;
+          }
+
           const isRogue = decision.recipient.toLowerCase() !== merchantA.address.toLowerCase();
           const violatesMandate =
             isRogue ||

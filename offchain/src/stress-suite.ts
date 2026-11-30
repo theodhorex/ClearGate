@@ -277,7 +277,7 @@ export async function runAdversarialStressSuite(options: {
     const baseBlock = await pub.getBlock();
     const t0 = baseBlock.timestamp;
 
-    await pub.waitForTransactionReceipt({
+    const createCardReceipt = await pub.waitForTransactionReceipt({
       hash: await ownerWal.writeContract({
         address: vault,
         abi: clearGateVaultAbi,
@@ -305,6 +305,7 @@ export async function runAdversarialStressSuite(options: {
         ],
       }),
     });
+    const dailyWindowStart = (await pub.getBlock({ blockNumber: createCardReceipt.blockNumber })).timestamp;
     await pub.waitForTransactionReceipt({
       hash: await ownerWal.writeContract({
         address: vault,
@@ -633,7 +634,7 @@ export async function runAdversarialStressSuite(options: {
       },
     });
     const curBlock = await pub.getBlock();
-    const target86399 = t0 + 86399n;
+    const target86399 = dailyWindowStart + 86399n;
     if (curBlock.timestamp < target86399) {
       await rpcJson(anvil.url, "evm_setNextBlockTimestamp", [Number(target86399)]);
       await rpcJson(anvil.url, "evm_mine", []);
@@ -645,7 +646,7 @@ export async function runAdversarialStressSuite(options: {
       args: [1n, twoUsdtVoucher],
     })) as readonly [boolean, string, bigint];
 
-    await rpcJson(anvil.url, "evm_setNextBlockTimestamp", [Number(t0 + 86400n)]);
+    await rpcJson(anvil.url, "evm_setNextBlockTimestamp", [Number(dailyWindowStart + 86400n)]);
     await rpcJson(anvil.url, "evm_mine", []);
     const [afterResetAllowed] = (await pub.readContract({
       address: vault,

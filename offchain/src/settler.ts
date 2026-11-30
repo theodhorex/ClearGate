@@ -67,6 +67,7 @@ export function compressVouchersByMerchant(
   cardId: bigint,
   vouchers: readonly SpendingVoucher[],
   onChainBaselines?: ReadonlyMap<string, { lastNonce: bigint; lastCumulativeAmount: bigint }>,
+  options?: { maxChunkDelta?: bigint },
 ): CompressionResult {
   const matching = vouchers.filter((v) => v.cardId === cardId);
   const byMerchant = new Map<string, SpendingVoucher[]>();
@@ -81,6 +82,7 @@ export function compressVouchersByMerchant(
   const compressed: SpendingVoucher[] = [];
   const dropped: CompressionDropRecord[] = [];
   let supersededCount = 0;
+  const maxChunkDelta = options?.maxChunkDelta;
 
   for (const [merchantKey, list] of byMerchant.entries()) {
     const sorted = [...list].sort((a, b) => {
@@ -99,13 +101,25 @@ export function compressVouchersByMerchant(
     let currentBest: SpendingVoucher | null = null;
     let tipNonce = baseline.lastNonce;
     let tipCumulative = baseline.lastCumulativeAmount;
+    let lastFlushedCumulative = baseline.lastCumulativeAmount;
 
     for (const candidate of sorted) {
       if (candidate.nonce > tipNonce && candidate.cumulativeAmount > tipCumulative) {
-        if (currentBest !== null) {
-          supersededCount += 1;
+        if (
+          maxChunkDelta !== undefined &&
+          currentBest !== null &&
+          candidate.cumulativeAmount - lastFlushedCumulative > maxChunkDelta
+        ) {
+          // Flush checkpoint so step delta stays <= threshold/cap
+          compressed.push(currentBest);
+          lastFlushedCumulative = currentBest.cumulativeAmount;
+          currentBest = candidate;
+        } else {
+          if (currentBest !== null) {
+            supersededCount += 1;
+          }
+          currentBest = candidate;
         }
-        currentBest = candidate;
         tipNonce = candidate.nonce;
         tipCumulative = candidate.cumulativeAmount;
       } else {
@@ -210,9 +224,12 @@ export class VoucherSettler {
   async filterValidVouchers(
     cardId: bigint,
     candidates: readonly SpendingVoucher[],
+    maxBatchAggregateDelta?: bigint,
   ): Promise<ValidationFilterResult> {
     const valid: SpendingVoucher[] = [];
     const rejected: ValidationFilterResult["rejected"] = [];
+    const merchantTip = new Map<string, bigint>();
+    let aggregateDelta = 0n;
 
     for (const voucher of candidates) {
       const [ok, reasonCode, delta] = (await this.publicClient.readContract({
@@ -222,11 +239,35 @@ export class VoucherSettler {
         args: [cardId, voucher],
       })) as readonly [boolean, string, bigint];
 
-      if (ok) {
-        valid.push(voucher);
-      } else {
+      if (!ok) {
         rejected.push({ voucher, reasonCode, delta });
+        continue;
       }
+
+      const key = voucher.merchant.toLowerCase();
+      const onChainBase = voucher.cumulativeAmount - delta;
+      const prevTip = merchantTip.get(key) ?? onChainBase;
+      const incrementalDelta = voucher.cumulativeAmount - prevTip;
+
+      if (incrementalDelta <= 0n) {
+        rejected.push({ voucher, reasonCode: "STALE_NONCE", delta: 0n });
+        continue;
+      }
+      if (
+        maxBatchAggregateDelta !== undefined &&
+        aggregateDelta + incrementalDelta > maxBatchAggregateDelta
+      ) {
+        rejected.push({
+          voucher,
+          reasonCode: "LIMIT_EXCEEDED",
+          delta: incrementalDelta,
+        });
+        continue;
+      }
+
+      merchantTip.set(key, voucher.cumulativeAmount);
+      aggregateDelta += incrementalDelta;
+      valid.push(voucher);
     }
 
     return { valid, rejected };
@@ -237,18 +278,63 @@ export class VoucherSettler {
     externalVouchers?: readonly SpendingVoucher[],
   ): Promise<SettlementResult> {
     const sourceVouchers = externalVouchers ?? this.queue;
-    const baselines = await this.fetchOnChainBaselines(cardId, sourceVouchers);
+    const [baselines, rawCard, remDaily, remTotal] = await Promise.all([
+      this.fetchOnChainBaselines(cardId, sourceVouchers),
+      this.publicClient
+        .readContract({
+          address: this.vaultAddress,
+          abi: clearGateVaultAbi,
+          functionName: "getCard",
+          args: [cardId],
+        })
+        .catch(() => undefined) as Promise<{ perPaymentCap: bigint; approvalThreshold: bigint } | undefined>,
+      this.publicClient
+        .readContract({
+          address: this.vaultAddress,
+          abi: clearGateVaultAbi,
+          functionName: "remainingDailyBudget",
+          args: [cardId],
+        })
+        .catch(() => undefined) as Promise<bigint | undefined>,
+      this.publicClient
+        .readContract({
+          address: this.vaultAddress,
+          abi: clearGateVaultAbi,
+          functionName: "remainingTotalBudget",
+          args: [cardId],
+        })
+        .catch(() => undefined) as Promise<bigint | undefined>,
+    ]);
+
+    const maxChunkDelta =
+      rawCard !== undefined
+        ? rawCard.approvalThreshold < rawCard.perPaymentCap
+          ? rawCard.approvalThreshold
+          : rawCard.perPaymentCap
+        : undefined;
+    const maxBatchAggregate =
+      remDaily !== undefined && remTotal !== undefined
+        ? remDaily < remTotal
+          ? remDaily
+          : remTotal
+        : undefined;
+
     const compression = compressVouchersByMerchant(
       cardId,
       sourceVouchers,
       baselines,
+      { maxChunkDelta },
     );
 
     if (compression.compressed.length === 0) {
       throw new Error(`No compressible vouchers found for cardId ${cardId.toString()}`);
     }
 
-    const filtered = await this.filterValidVouchers(cardId, compression.compressed);
+    const filtered = await this.filterValidVouchers(
+      cardId,
+      compression.compressed,
+      maxBatchAggregate,
+    );
     if (filtered.valid.length === 0) {
       const reasons = filtered.rejected.map((r) => r.reasonCode).join(", ");
       throw new Error(
