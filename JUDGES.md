@@ -22,11 +22,14 @@ Requires Foundry (`forge`, `anvil`) and Node ≥ 20 (developed on Node 26).
 | 4 | Official TapeOut + stablecoin contracts are live on 196 | `node scripts/check-tapeout.mjs` | 7/7 contracts have bytecode |
 | 5 | 12 micro-payments to 2 merchants settle in one transaction | `node scripts/e2e-check.mjs` | 12 vouchers → 2 → one `settleBatch()`; ~89% gas saved vs. individual txs (estimate based on measured single-voucher gas) |
 | 6 | Live prompt-injected AI agent (`gemini-3-flash-preview`) drains a naive wallet but not ClearGate | `cd offchain && node --env-file=../.env src/agent-demo.ts` | `llmMode: "live-llm"`; Naive: 50 USDT0 drained. Vault: `RECIPIENT_NOT_ALLOWED`, leak = 0 |
-| 7 | HTTP 402 merchant, voucher signing, settler | `cd offchain && node --test test/offchain.test.ts` | 4 tests pass |
+| 7 | HTTP 402 merchant, voucher signing, settler & stress/redteam unit suites | `cd offchain && node --test test/*.test.ts` | 6 tests pass (`offchain.test.ts` + `redteam.test.ts`) |
 | 8 | MCP server/SDK refuses to sign when the card would refuse | `cd mcp && node --test test/mcp.test.ts` | 7 tests pass |
-| 9 | Frontend fits DeWEB budget with zero external assets | `cd web && pnpm build` then `node scripts/e2e-check.mjs` | `web/dist` = 92,330 bytes (4 × 24 KB chunks), no external URLs |
+| 9 | Frontend fits DeWEB budget with zero external assets | `cd web && pnpm build` then `node scripts/e2e-check.mjs` | `web/dist` = 92,745 bytes (4 × 24 KB chunks), no external URLs |
 | 10 | DeWEB upload path works byte-for-byte | `node scripts/publish-deweb.mjs --dry-run-fork` | 3 files uploaded to a **fork** of the real `SiteRegistry`; SHA-256 read back from chain matches |
 | 11 | Live X Layer Testnet (1952) deployment & Demo Card #1 funded (`100 USDT0`) | `https://www.oklink.com/x-layer-testnet/tx/0xcc6c3792679508cebc3258b619816722578f9d7f2b3e2b2cbe6d3597408dec56` | `ClearGateVault` live at `0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f`; `cardId=1` active & verifiable via RPC/UI |
+| 12 | Deep Foundry fuzz/invariant profile (`I1–I5`) | `cd contracts && FOUNDRY_PROFILE=deep forge test --no-match-path "test/fork/*"` | 17 tests pass (`1,000` invariant runs / `32,000` calls / `0` reverts; `3 × 5,000` fuzz runs) |
+| 13 | 2,100 adversarial attack vectors across all 7 refusal codes & state transitions | `cd offchain && node src/stress-suite.ts` | `2,100 / 2,100` blocked (`100%`), `0` leaked ([results/adversarial-stress.json](results/adversarial-stress.json)) |
+| 14 | 36-trial multi-model AI red-team across 6 prompt-injection categories | `cd offchain && node --env-file=../.env src/ai-redteam.ts --rounds 2` | `31` live Gemini calls (`gemini-3-flash-preview`, `gemini-3.1-flash-lite-preview`, `gemini-3.1-flash-lite`) + `5` fallback trials: Naive drained **`593 USDT0`** (`36/36`), Vault leaked **`0`** ([results/ai-redteam.json](results/ai-redteam.json)) |
 
 ## Live Testnet Deployment (X Layer Testnet · Chain ID 1952)
 - `ClearGateVault`: `0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f` ([OKLink](https://www.oklink.com/x-layer-testnet/address/0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f))

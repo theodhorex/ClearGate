@@ -70,12 +70,14 @@ forge test --match-path "test/fork/*" -vv
 node scripts/check-tapeout.mjs
 ```
 
-### 5. Run Off-chain 402 Merchant, Settler & Prompt-Injection Benchmark
+### 5. Run Off-chain 402 Merchant, 2,100-Vector Stress Suite & Multi-Model AI Red-Team
 ```bash
 cd offchain
 pnpm install
-node --test test/offchain.test.ts
+node --test test/*.test.ts
 node src/agent-demo.ts
+node src/stress-suite.ts
+node --env-file=../.env src/ai-redteam.ts --rounds 2   # supports Gemini, Groq, OpenRouter, OpenAI
 ```
 
 ### 6. Build DeWEB Static Frontend (`< 150 KB`) & Run Full Gate 2 E2E Check
