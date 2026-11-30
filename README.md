@@ -9,7 +9,7 @@ ClearGate separates **collateral & spending authority** from an AI agent's hot s
 
 ---
 
-> Reviewing this project? [JUDGES.md](JUDGES.md) maps every claim to a command and lists the honest limits (including that nothing has been broadcast to a live network yet).
+> Reviewing this project? [JUDGES.md](JUDGES.md) maps every claim to a command and lists live X Layer Testnet (`1952`) addresses alongside honest limits.
 
 ## Repository Structure
 
@@ -114,5 +114,5 @@ node scripts/publish-deweb.mjs --dry-run-fork
 
 - **Completed (Gate 0 & Gate 1):** Live TapeOut/X Layer verification, `ClearGateVault.sol` & `ClearGateNaive.sol`, EIP-712 voucher & batch settlement engine, 13 unit tests, 4 invariant/fuzz suites (`256` runs / `8,192` calls / `0` reverts), and X Layer mainnet fork test.
 - **Completed (Phase 2 / Gate 2):** Off-chain HTTP 402 merchant (`offchain/`), 12-to-1 batched `VoucherSettler`, prompt-injection contrast harness (`ClearGateNaive` leak vs `ClearGateVault` `RECIPIENT_NOT_ALLOWED`), sub-`150 KB` DeWEB React frontend (`/`, `/try`, `/verify`) verified on live local Anvil + X Layer `196` fork. *(Agent demo runs deterministically offline or with live LLM when `GEMINI_API_KEY` / `OPENAI_API_KEY` is provided.)*
-- **Completed (Phase 3 Testnet & Tier 2 Tooling):** Interactive `mcp/` server (`get_card_status`, `check_before_sign`, `prepare_signed_voucher`) & SDK (`7/7` `node --test` passing), X Layer Testnet (`1952`) deploy pipeline + web preset + `OKLink` explorer support (`DeployClearGateTestnet.s.sol` simulation verified at `~0.000295 OKB`), and DeWEB `SiteRegistry` chunked publisher verified byte-for-byte on forked X Layer `196`.
-- **Pending On-Chain Broadcasts:** Live Testnet (`1952`) broadcast waiting for a wallet funded from OKX Testnet Faucet; live Mainnet (`196`) deployment + real DeWEB upload scheduled after Testnet verification.
+- **Completed (Phase 3 Testnet & Tier 2 Tooling):** Live deployment on **X Layer Testnet (`1952`)** (`ClearGateVault` at `0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f`, `cardId=1` funded with `100 USDT0`, full tx list in `results/testnet-deploy.json`), interactive `mcp/` server & SDK (`7/7` `node --test` passing), and DeWEB `SiteRegistry` chunked publisher verified byte-for-byte on forked X Layer `196`.
+- **Pending Mainnet Broadcast:** Live Mainnet (`196`) deployment + real DeWEB `SiteRegistry` upload.

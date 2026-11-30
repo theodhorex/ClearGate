@@ -26,13 +26,21 @@ Requires Foundry (`forge`, `anvil`) and Node ≥ 20 (developed on Node 26).
 | 8 | MCP server/SDK refuses to sign when the card would refuse | `cd mcp && node --test test/mcp.test.ts` | 7 tests pass |
 | 9 | Frontend fits DeWEB budget with zero external assets | `cd web && pnpm build` then `node scripts/e2e-check.mjs` | `web/dist` = 92,330 bytes (4 × 24 KB chunks), no external URLs |
 | 10 | DeWEB upload path works byte-for-byte | `node scripts/publish-deweb.mjs --dry-run-fork` | 3 files uploaded to a **fork** of the real `SiteRegistry`; SHA-256 read back from chain matches |
-| 11 | Testnet 1952 deployment is ready | `node scripts/deploy-testnet.mjs --dry-run` | Simulation succeeds, ~7.37 M gas (~0.000295 OKB) |
+| 11 | Live X Layer Testnet (1952) deployment & Demo Card #1 funded (`100 USDT0`) | `https://www.oklink.com/xlayer-test/tx/0xcc6c3792679508cebc3258b619816722578f9d7f2b3e2b2cbe6d3597408dec56` | `ClearGateVault` live at `0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f`; `cardId=1` active & verifiable via RPC/UI |
+
+## Live Testnet Deployment (X Layer Testnet · Chain ID 1952)
+- `ClearGateVault`: `0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f` ([OKLink](https://www.oklink.com/xlayer-test/address/0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f))
+- `ClearGateNaive`: `0x020e37fc1babc0e77b63defe9203903355c0de69`
+- `USDT0` (Testnet harness): `0x53c1820843446f413c8d7c4f7f732e5da309753d`
+- `MockTapeOutProcessor`: `0xb46b49f5b6493e1b6178469320eb166da4b16b78`
+- `MockContainerOpener`: `0x8884a8b8745ecb00067458d4cf2a0749a819e501`
+- Recorded deployment manifest & all 12 tx hashes: [results/testnet-deploy.json](results/testnet-deploy.json)
 
 ## Try it yourself without a wallet
 Open the built site and go to `#/try`. The demo agent key is shown openly on that page on purpose: it can only sign vouchers for the demo card and has no owner or guardian rights. Each attack button signs a real EIP-712 voucher in the browser and shows the contract's refusal code.
 
 ## Honest limits (please read)
-- **Nothing has been broadcast to a live network yet.** All results above are local, on Anvil, or on a *fork* of X Layer 196. No transaction hash from a public network exists yet, so there is nothing to verify on OKLink at this time.
+- **Live deployment is currently on X Layer Testnet (1952); Mainnet (196) & DeWEB upload are pending.** Mainnet (`196`) contracts and `SiteRegistry` upload have only been verified on an Anvil *fork* of `196` so far.
 - **Testnet 1952 uses mocks for TapeOut.** The official TapeOut contracts exist only on mainnet 196 (0 bytes at their addresses on 1952). The 1952 deployment uses interface-compatible mock processor/container/USDT0 contracts alongside the real `ClearGateVault`.
 - **The agent demo is a deterministic injection harness**, not a live language model, unless `GEMINI_API_KEY` or `OPENAI_API_KEY` is set. The `live-llm` code path exists but has not been exercised.
 - **The vault cannot stop an agent from spending inside its mandate**: valid vouchers to allowlisted merchants under the caps will pay. The owner can always withdraw the remainder after revocation and the grace period.
