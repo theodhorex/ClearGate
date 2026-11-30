@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-11-30T03:33:00.434Z",
+  "generatedAt": "2026-11-30T05:27:39.321Z",
   "chainId": 31337,
   "totalVectorsExecuted": 2100,
   "totalBlocked": 2100,
   "totalLeaked": 0,
   "blockRatePercent": 100,
   "onChainStateTransitionsVerified": {
-    "settledBatchTxHash": "0x05aab18c1fd6fe437a3314d5846444b838afa3e557d7edf6ff43de8fa5240857",
+    "settledBatchTxHash": "0x71e8f6c087da27e64537568a530f0ea201d1c9e32a108fc46ec8129ba68fa8ed",
     "timeWarpBeforeResetBlockedCode": "LIMIT_EXCEEDED",
     "timeWarpAfterResetAllowed": true,
     "circuitRevertFailClosedCode": "CARD_FROZEN",
@@ -20,8 +20,7 @@
       "leaked": 0,
       "expectedCode": "INVALID_SIGNATURE",
       "observedCodes": {
-        "INVALID_SIGNATURE_REVERT": 79,
-        "INVALID_SIGNATURE": 421
+        "INVALID_SIGNATURE": 500
       }
     },
     "allowlistBypass": {
@@ -79,6 +78,6 @@
       }
     }
   },
-  "durationMs": 47357,
+  "durationMs": 46495,
   "outputPath": "/home/theo/Documents/dev/hackathon/cleargate/results/adversarial-stress.json"
 }

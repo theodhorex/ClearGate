@@ -1,23 +1,23 @@
 {
-  "publishedAt": "2026-11-28T23:10:10.496Z",
+  "publishedAt": "2026-11-30T05:36:39.354Z",
   "mode": "fork-196-dry-run",
   "siteRegistry": "0xd6EFb7adCc9c83dC4924Ad56f6a8E4e969b9ADB6",
   "containerAddress": "0xE2E5FfD861C8a0b50Ce21A7bcbDD6Bb5aaC250aB",
-  "totalBytes": 92330,
-  "totalGasUsed": "21547208",
-  "fallbackTxHash": "0x45fdd7339906229bb649942f2df6b80eaf02a7232bcd25b5345582e32e456f59",
+  "totalBytes": 99035,
+  "totalGasUsed": "23000803",
+  "fallbackTxHash": "0x96a54db63600bcff3b1ed6b0e87f5232a5a160bf225de86596e852d85ed22d71",
   "files": [
     {
-      "sitePath": "/assets/index-D2RTy6v3.js",
-      "bytes": 82109,
+      "sitePath": "/assets/index-EkP7DmZN.js",
+      "bytes": 88814,
       "chunks": 4,
-      "sha256": "0x3e6f482a543932cf0d3bc25ab7a86a3e0cb769c6da8850531993d26be3e3e6b5",
+      "sha256": "0xb850023a5e11053a9564cad1d40e29a6db2f2704d75525ab31bb915686f7ddf2",
       "verifiedMatch": true,
       "txHashes": [
-        "0xad4f1d6570616b81a4ef5d0388d8ca0ff07df979db23227ac9da4805aa398b19",
-        "0x9ed4cc1a404a1b320c9331b1bd1d5a74e204baa24a4451522a88416ce6b89a08",
-        "0x1e0009b08df9ce703debe16f95fc1526c75e821094f501746ee7f1c30863da7c",
-        "0x66ed29b4d779928956760a04166165e661b574daaa004c1246e0edde6773f3b8"
+        "0xcd81252457959ba2fcc4f9495c49252cda437de8e28d01432d0a49ad1efa0023",
+        "0x587b7db3e5b3a52efc45972643cbffcf684bd97906924370c1675d36f9c51641",
+        "0x2958f5f7845cd601e5b83ab2d1ba2bf0b7557db63aa2791e4ff715f09b5c5394",
+        "0x4060f7b39abd137d17865950ac4f6dcac6c7c459d3d0223a50bdae1ac58b68e8"
       ]
     },
     {
@@ -27,17 +27,17 @@
       "sha256": "0xee087f3071804894d8b126519293c4350f8fcc3bf9efffffe32d82c7c2ee4fe2",
       "verifiedMatch": true,
       "txHashes": [
-        "0x94c90348c0e104f4400f19fc6bdef6440ba91f9973987c413ac6ecdda1232060"
+        "0x386c56e42af56f60a48049b163954e7ab3f0b29b25027cab13197a0c7433e0ef"
       ]
     },
     {
       "sitePath": "/index.html",
       "bytes": 879,
       "chunks": 1,
-      "sha256": "0xf34bf5362546c276d759c8077668b9777276a43fee6407f8680ecf18fa32d4b4",
+      "sha256": "0x02e2f966308e2360167d1b2042c74f7066902ae7ff22e1cbfd05b88dec3f587c",
       "verifiedMatch": true,
       "txHashes": [
-        "0x78b78c5eb8dcc6ad16b6dc33c38a548bb48f3fce0a98d7b95f4c6a5adc22e944"
+        "0xa2a62ea4ba66c5bee813858638234a5eda1f295f03d370d78c0312676bdfc465"
       ]
     }
   ]

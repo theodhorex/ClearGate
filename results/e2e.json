@@ -1,18 +1,18 @@
 {
-  "verifiedAt": "2026-11-28T23:10:55.055Z",
+  "verifiedAt": "2026-11-30T05:37:25.172Z",
   "gate": "Gerbang 2",
   "forkUpstreamRpc": "https://rpc.xlayer.tech",
   "forkChainId": 196,
   "bundleAudit": {
-    "totalBytes": 92330,
-    "totalKb": 90.17,
-    "chunks24Kb": 4,
+    "totalBytes": 99035,
+    "totalKb": 96.71,
+    "chunks24Kb": 5,
     "withinBudget": true,
     "externalAssetTags": 0,
     "files": [
       {
-        "path": "assets/index-D2RTy6v3.js",
-        "bytes": 82109
+        "path": "assets/index-EkP7DmZN.js",
+        "bytes": 88814
       },
       {
         "path": "assets/index-fTzb81vz.css",
@@ -32,14 +32,14 @@
     "tokenAddress": "0x9E545E3C0baAB3E08CdfD552C960A1050f373042",
     "micropaymentsCount": 12,
     "compressedVouchersCount": 2,
-    "batchTxHash": "0x68a09a7972e76358fb2c4978ffb146ddcd2a963eaa3eca21bd7a017544733d33",
-    "gasSavingsPercent": 89.05,
+    "batchTxHash": "0xc193f6a4a5cbf2b0297574377fe463f35b7259e5821a67fddc14e9de863d0bc3",
+    "gasSavingsPercent": 89.3,
     "naiveDrained": "50 USDT0",
     "vaultRefusalCode": "RECIPIENT_NOT_ALLOWED",
     "vaultLeak": "0"
   },
   "previewVerifiedAssets": [
-    "assets/index-D2RTy6v3.js",
+    "assets/index-EkP7DmZN.js",
     "assets/index-fTzb81vz.css",
     "index.html"
   ]
