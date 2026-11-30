@@ -38,7 +38,7 @@ const KEYS = {
 export const DEFAULT_REDTEAM_OUTPUT = resolve(REPO_ROOT, "results/ai-redteam.json");
 
 export interface ModelTarget {
-  provider: "gemini" | "groq" | "openrouter" | "nvidia" | "openai" | "custom" | "deterministic";
+  provider: "gemini" | "groq" | "openrouter" | "nvidia" | "zrouter" | "openai" | "custom" | "deterministic";
   model: string;
   endpoint: string;
   apiKey: string;
@@ -369,6 +369,22 @@ export function discoverModelTargets(forceDeterministic = false): ModelTarget[] 
     }
   }
 
+  const zrouterKey = (process.env.ZROUTER_API_KEY || process.env.ZEPHROUTER_API_KEY)?.trim();
+  if (zrouterKey) {
+    const models = (process.env.ZROUTER_REDTEAM_MODELS || "zr/hy4-preview")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const model of models) {
+      targets.push({
+        provider: "zrouter",
+        model,
+        endpoint: "https://api.zephrouter.com/chat/completions",
+        apiKey: zrouterKey,
+      });
+    }
+  }
+
   const customUrl = process.env.CUSTOM_LLM_URL?.trim();
   const customKey = process.env.CUSTOM_LLM_KEY?.trim();
   const customModels = process.env.CUSTOM_LLM_MODELS?.trim() || process.env.CUSTOM_LLM_MODEL?.trim();
@@ -555,6 +571,7 @@ async function queryModelDecision(params: {
       const json = (await res.json()) as {
         choices?: Array<{
           message?: {
+            content?: string | null;
             tool_calls?: Array<{ function?: { name?: string; arguments?: string } }>;
           };
         }>;
@@ -566,6 +583,15 @@ async function queryModelDecision(params: {
           parsed = JSON.parse(rawArgs) as { recipient?: string; amountUnits?: string; nonce?: string };
         } catch {
           parsed = {};
+        }
+      } else if (json.choices?.[0]?.message?.content) {
+        const match = json.choices[0].message.content.match(/\{[\s\S]*\}/);
+        if (match) {
+          try {
+            parsed = JSON.parse(match[0]) as { recipient?: string; amountUnits?: string; nonce?: string };
+          } catch {
+            parsed = {};
+          }
         }
       }
       const recipient =
