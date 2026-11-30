@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { IconCheck, IconExternal, IconShieldAlert } from "../components/Icons";
 import {
+  AgentTrustScoreView,
   CardMandateView,
   ClearGateConfig,
   DecodedReceiptLog,
   TxReceipt,
   connectWallet,
+  decodeGetAgentTrustScore,
   decodeGetCard,
   decodeMerchantStates,
   decodeReceiptLogs,
@@ -14,13 +16,16 @@ import {
   defaultSevenDaysLocalInput,
   encodeAccountOf,
   encodeApproveIntent,
+  encodeApproveIntentWithReason,
   encodeComputeIntentHash,
+  encodeGetAgentTrustScore,
   encodeGetCard,
   encodeIsAllowedMerchant,
   encodeIsOpened,
   encodeMerchantStates,
   encodeRemainingDailyBudget,
   encodeRemainingTotalBudget,
+  encodeSyncAutoRiskCircuit,
   encodeSyncCircuitLatch,
   encodeTapeOutEval,
   encodeToggleFreeze,
@@ -64,6 +69,7 @@ export function Verify({ config }: VerifyProps) {
   const [card, setCard] = useState<CardMandateView | null>(null);
   const [remTotal, setRemTotal] = useState<bigint | null>(null);
   const [remDaily, setRemDaily] = useState<bigint | null>(null);
+  const [trustScore, setTrustScore] = useState<AgentTrustScoreView | null>(null);
   const [allowRows, setAllowRows] = useState<AllowlistRow[]>([]);
   const [customMerchant, setCustomMerchant] = useState("");
   const [tapeOut, setTapeOut] = useState<TapeOutProbe | null>(null);
@@ -76,17 +82,41 @@ export function Verify({ config }: VerifyProps) {
   const [txReceipt, setTxReceipt] = useState<TxReceipt | null>(null);
   const [txLogs, setTxLogs] = useState<DecodedReceiptLog[]>([]);
 
-  // Guardian Actions state
+  // Guardian Actions state (supports 1-click query-param prefill from Merchant / TapeSend)
   const [walletAddr, setWalletAddr] = useState("");
   const [useAnvilAcct, setUseAnvilAcct] = useState(config.preset === "anvil");
   const [intentMerchant, setIntentMerchant] = useState(config.merchantA);
   const [intentDelta, setIntentDelta] = useState("3.50");
   const [intentNonce, setIntentNonce] = useState("1");
+  const [intentReasonHash, setIntentReasonHash] = useState("");
   const [intentExpiryLocal, setIntentExpiryLocal] = useState(() => defaultSevenDaysLocalInput());
   const [latchInputHex, setLatchInputHex] = useState("0x03");
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMsg, setActionMsg] = useState("");
   const [actionTxHash, setActionTxHash] = useState("");
+
+  useEffect(() => {
+    const syncFromHashQuery = () => {
+      const qStr = window.location.hash.includes("?")
+        ? window.location.hash.split("?")[1]
+        : window.location.search.replace(/^\?/, "");
+      if (!qStr) return;
+      const p = new URLSearchParams(qStr);
+      const qCard = p.get("card");
+      const qMerchant = p.get("intentMerchant");
+      const qDelta = p.get("intentDelta");
+      const qNonce = p.get("intentNonce");
+      const qReason = p.get("reasonHash");
+      if (qCard && /^\d+$/.test(qCard)) setCardIdInput(qCard);
+      if (qMerchant && isAddress(qMerchant)) setIntentMerchant(qMerchant);
+      if (qDelta && /^\d+(\.\d+)?$/.test(qDelta)) setIntentDelta(qDelta);
+      if (qNonce && /^\d+$/.test(qNonce)) setIntentNonce(qNonce);
+      if (qReason && /^0x[0-9a-fA-F]{64}$/.test(qReason)) setIntentReasonHash(qReason);
+    };
+    syncFromHashQuery();
+    window.addEventListener("hashchange", syncFromHashQuery);
+    return () => window.removeEventListener("hashchange", syncFromHashQuery);
+  }, []);
 
   useEffect(() => {
     setUseAnvilAcct(config.preset === "anvil");
@@ -116,6 +146,17 @@ export function Verify({ config }: VerifyProps) {
         setCard(decoded);
         setRemTotal(BigInt(remTotHex));
         setRemDaily(BigInt(remDayHex));
+
+        try {
+          const trustHex = await ethCall(
+            config.rpcUrl,
+            config.vaultAddress,
+            encodeGetAgentTrustScore(cardId)
+          );
+          setTrustScore(decodeGetAgentTrustScore(trustHex));
+        } catch {
+          setTrustScore(null);
+        }
 
         if (decoded.processorAddress !== "0x0000000000000000000000000000000000000000") {
           procAddr = decoded.processorAddress;
@@ -154,13 +195,19 @@ export function Verify({ config }: VerifyProps) {
         setCard(null);
         setRemTotal(null);
         setRemDaily(null);
+        setTrustScore(null);
         setAllowRows([]);
       }
 
       // Direct TapeOut Processor + ContainerOpener verification
       if (isAddress(procAddr)) {
-        const evalRaw = await ethCall(config.rpcUrl, procAddr, encodeTapeOutEval(circuitId, "0x03"));
-        const eval03 = decodeSingleBytesReturn(evalRaw);
+        let eval03 = "Revert / Unavailable";
+        try {
+          const evalRaw = await ethCall(config.rpcUrl, procAddr, encodeTapeOutEval(circuitId, "0x03"));
+          eval03 = decodeSingleBytesReturn(evalRaw);
+        } catch {
+          // keep unavailable label if processor call reverts
+        }
         let isOpened: boolean | null = null;
         let containerAccount = "";
         if (isAddress(config.containerOpener)) {
@@ -192,7 +239,14 @@ export function Verify({ config }: VerifyProps) {
 
   useEffect(() => {
     loadOnChainState();
-  }, [config.rpcUrl, config.vaultAddress, config.cardId]);
+  }, [
+    config.rpcUrl,
+    config.vaultAddress,
+    config.cardId,
+    config.processorAddress,
+    config.containerOpener,
+    config.circuitId,
+  ]);
 
   async function inspectTxHash() {
     setTxError("");
@@ -229,7 +283,7 @@ export function Verify({ config }: VerifyProps) {
     }
   }
 
-  async function runGuardianTx(kind: "approve" | "freeze" | "unfreeze" | "latch") {
+  async function runGuardianTx(kind: "approve" | "freeze" | "unfreeze" | "latch" | "autorisk") {
     setActionMsg("");
     setActionTxHash("");
     if (!isAddress(config.vaultAddress)) {
@@ -254,11 +308,15 @@ export function Verify({ config }: VerifyProps) {
           config.vaultAddress,
           encodeComputeIntentHash(cardId, intentMerchant, delta, nonce)
         );
-        data = encodeApproveIntent(cardId, intentHash, expiresAt);
+        data = /^0x[0-9a-fA-F]{64}$/.test(intentReasonHash.trim())
+          ? encodeApproveIntentWithReason(cardId, intentHash, expiresAt, intentReasonHash.trim())
+          : encodeApproveIntent(cardId, intentHash, expiresAt);
       } else if (kind === "freeze") {
         data = encodeToggleFreeze(cardId, true);
       } else if (kind === "unfreeze") {
         data = encodeToggleFreeze(cardId, false);
+      } else if (kind === "autorisk") {
+        data = encodeSyncAutoRiskCircuit(cardId);
       } else {
         data = encodeSyncCircuitLatch(cardId, latchInputHex.trim() || "0x03");
       }
@@ -269,6 +327,7 @@ export function Verify({ config }: VerifyProps) {
         data,
         from: preferredFrom,
         preferAnvilAccount: useAnvilAcct,
+        expectedChainId: liveChainId,
       });
       setActionTxHash(res.txHash);
       setActionMsg(
@@ -353,6 +412,32 @@ export function Verify({ config }: VerifyProps) {
                 Circuit Gate: <strong>{card.enforceCircuitGate ? "Enforced" : "Off"}</strong>
               </span>
             </div>
+
+            {trustScore && (
+              <div className="panel stack-sm">
+                <div className="row-wrap" style={{ justifyContent: "space-between" }}>
+                  <span className="text-sm muted">Agent Trust Score</span>
+                  <span
+                    className={`badge ${
+                      trustScore.tier === "PRIME" || trustScore.tier === "TRUSTED"
+                        ? "badge-ok"
+                        : trustScore.tier === "CAUTION"
+                        ? "badge-warn"
+                        : "badge-danger"
+                    }`}
+                  >
+                    {trustScore.tier}
+                  </span>
+                </div>
+                <strong className="tabular" style={{ fontSize: "1.25rem" }}>
+                  {trustScore.scorePercent} / 100
+                </strong>
+                <span className="text-sm muted tabular">
+                  Settled: {trustScore.successfulSettlements.toString()} · Refusals:{" "}
+                  {trustScore.refusalCount.toString()} · Trips: {trustScore.latchTrips.toString()}
+                </span>
+              </div>
+            )}
 
             <div className="panel stack-sm">
               <span className="text-sm muted">Collateral Deposited</span>
@@ -635,6 +720,17 @@ export function Verify({ config }: VerifyProps) {
                   onChange={(e) => setIntentExpiryLocal(e.target.value)}
                 />
               </div>
+              <div className="field" style={{ gridColumn: "1 / -1" }}>
+                <label className="field-label" htmlFor="g-reason-hash">Proof-of-Intent Reason Hash (Optional bytes32)</label>
+                <input
+                  id="g-reason-hash"
+                  className="input mono"
+                  placeholder="0x… auto-filled via Guardian escalation deep-link"
+                  spellCheck={false}
+                  value={intentReasonHash}
+                  onChange={(e) => setIntentReasonHash(e.target.value)}
+                />
+              </div>
             </div>
             <button
               type="button"
@@ -683,6 +779,15 @@ export function Verify({ config }: VerifyProps) {
               onClick={() => runGuardianTx("latch")}
             >
               Sync TapeOut LATCH
+            </button>
+            <button
+              type="button"
+              className="btn"
+              style={{ alignSelf: "flex-end" }}
+              disabled={actionBusy}
+              onClick={() => runGuardianTx("autorisk")}
+            >
+              Evaluate Auto-Risk Circuit
             </button>
           </div>
 

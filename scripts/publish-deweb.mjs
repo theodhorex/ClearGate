@@ -149,11 +149,12 @@ async function main() {
     let containerAddress = (process.env.CONTAINER_ADDR || "").trim();
 
     if (dryRunFork) {
+      const upstreamRpc = rpcUrl;
       const port = await getFreePort();
       rpcUrl = `http://127.0.0.1:${port}`;
       anvilProc = spawn(
         "anvil",
-        ["--fork-url", TAPEOUT_CFG.rpcs[0], "--host", "127.0.0.1", "--port", String(port), "--silent"],
+        ["--fork-url", upstreamRpc, "--host", "127.0.0.1", "--port", String(port), "--silent"],
         { stdio: ["ignore", "pipe", "pipe"] },
       );
       await waitForChainId(rpcUrl);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { IconCheck, IconCopy, IconExternal, IconShieldAlert } from "../components/Icons";
 import {
   ClearGateConfig,
@@ -6,6 +6,7 @@ import {
   DEMO_AGENT_PRIVATE_KEY,
   decodeGetCard,
   decodeMerchantStates,
+  decodeReceiptLogs,
   decodeRevertError,
   decodeSingleBytesReturn,
   decodeTrySimulateAndRecord,
@@ -16,6 +17,7 @@ import {
   encodeSyncCircuitLatch,
   encodeTapeOutEval,
   encodeTrySimulateAndRecord,
+  encodeTrySimulateAndRecordWithReason,
   encodeViewCheckVoucher,
   ethCall,
   explorerTxLink,
@@ -25,7 +27,7 @@ import {
   sendContractTx,
   signSpendingVoucher,
 } from "../lib/chain";
-import { isAddress } from "../lib/crypto";
+import { isAddress, keccak256Utf8 } from "../lib/crypto";
 
 interface TryProps {
   config: ClearGateConfig;
@@ -102,6 +104,9 @@ interface ExecutionResult {
   voucherJson: string;
   calldata: string;
   digest: string;
+  reasonHash?: string;
+  guardianApprovalUrl?: string;
+  tapeSendDraft?: string;
   txHash?: string;
   receiptStatus?: string;
   receiptGas?: string;
@@ -114,6 +119,7 @@ export function Try({ config }: TryProps) {
   const [merchantInput, setMerchantInput] = useState(config.merchantA);
   const [rogueInput, setRogueInput] = useState(config.rogueAddress);
   const [validAmountInput, setValidAmountInput] = useState("0.05");
+  const [intentReason, setIntentReason] = useState("Verified merchant data query via x402");
   const [execMode, setExecMode] = useState<"preflight" | "live">("preflight");
   const [useAnvilRpc, setUseAnvilRpc] = useState(config.preset === "anvil");
   const [activeId, setActiveId] = useState<ScenarioId | null>(null);
@@ -121,6 +127,13 @@ export function Try({ config }: TryProps) {
   const [copiedKey, setCopiedKey] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [result, setResult] = useState<ExecutionResult | null>(null);
+
+  useEffect(() => {
+    setUseAnvilRpc(config.preset === "anvil");
+    setCardIdInput(config.cardId || "1");
+    setMerchantInput(config.merchantA);
+    setRogueInput(config.rogueAddress);
+  }, [config.preset, config.cardId, config.merchantA, config.rogueAddress]);
 
   async function copyDemoKey() {
     try {
@@ -239,6 +252,17 @@ export function Try({ config }: TryProps) {
       );
 
       const viewCalldata = encodeViewCheckVoucher(cardId, signed.voucher);
+      const trimmedReason = intentReason.trim();
+      const reasonHash = trimmedReason ? keccak256Utf8(trimmedReason) : undefined;
+      const guardianParams = new URLSearchParams({
+        card: cardId.toString(),
+        intentMerchant: targetMerchant,
+        intentDelta: formatUnits6(delta),
+        intentNonce: nonce.toString(),
+      });
+      if (reasonHash) guardianParams.set("reasonHash", reasonHash);
+      const guardianUrlCandidate = `#/verify?${guardianParams.toString()}`;
+      const tapeSendCandidate = `[ClearGate TapeSend] Card #${cardId.toString()} needs Guardian approval for ${formatUnits6(delta)} USDT0 -> ${targetMerchant} (nonce=${nonce.toString()}, reasonHash=${reasonHash || "none"}). Open DeWEB: ${guardianUrlCandidate}`;
 
       if (!hasVault) {
         setResult({
@@ -251,6 +275,7 @@ export function Try({ config }: TryProps) {
           voucherJson,
           calldata: viewCalldata,
           digest: signed.digest,
+          reasonHash,
           note: "ClearGateVault address is not configured yet. Open Network Config to enter a deployed ClearGateVault address on X Layer or Local Anvil Fork for live RPC preflight.",
         });
         return;
@@ -272,10 +297,7 @@ export function Try({ config }: TryProps) {
       }
 
       if (execMode === "live") {
-        let txHash: `0x${string}` | undefined;
-        let receiptStatus: string | undefined;
-        let receiptGas: string | undefined;
-
+        let latchTxHashNote = "";
         if (sc.id === "tapeout_latch") {
           const latchData = encodeSyncCircuitLatch(cardId, "0x03");
           const latchTx = await sendContractTx({
@@ -283,42 +305,77 @@ export function Try({ config }: TryProps) {
             to: config.vaultAddress,
             data: latchData,
             preferAnvilAccount: useAnvilRpc,
+            expectedChainId: liveChainId,
           });
-          txHash = latchTx.txHash;
-          receiptStatus = latchTx.receipt ? (latchTx.receipt.status === "0x1" ? "Success (0x1)" : "Reverted (0x0)") : "Pending";
-          receiptGas = latchTx.receipt ? BigInt(latchTx.receipt.gasUsed).toLocaleString("en-US") : undefined;
+          if (latchTx.receipt && latchTx.receipt.status !== "0x1") {
+            throw new Error(`syncCircuitLatch reverted (${latchTx.txHash}). Ensure connected account is Card Owner or Guardian.`);
+          }
+          latchTxHashNote = ` Circuit LATCH tx: ${latchTx.txHash}.`;
         }
 
-        const simCalldata = encodeTrySimulateAndRecord(cardId, signed.voucher);
+        const simCalldata = reasonHash
+          ? encodeTrySimulateAndRecordWithReason(cardId, signed.voucher, reasonHash)
+          : encodeTrySimulateAndRecord(cardId, signed.voucher);
         const txRes = await sendContractTx({
           rpcUrl: config.rpcUrl,
           to: config.vaultAddress,
           data: simCalldata,
           preferAnvilAccount: useAnvilRpc,
+          expectedChainId: liveChainId,
         });
-        txHash = txRes.txHash;
-        receiptStatus = txRes.receipt ? (txRes.receipt.status === "0x1" ? "Success (0x1)" : "Reverted (0x0)") : "Pending";
-        receiptGas = txRes.receipt ? BigInt(txRes.receipt.gasUsed).toLocaleString("en-US") : undefined;
+        const txHash = txRes.txHash;
+        const receiptStatus = txRes.receipt
+          ? txRes.receipt.status === "0x1"
+            ? "Success (0x1)"
+            : "Reverted (0x0)"
+          : "Pending";
+        const receiptGas = txRes.receipt
+          ? BigInt(txRes.receipt.gasUsed).toLocaleString("en-US")
+          : undefined;
 
-        // Also run eth_call decode on viewCheckVoucher / simulate return
-        const checkRaw = await ethCall(config.rpcUrl, config.vaultAddress, viewCalldata);
-        const decoded = decodeViewCheckVoucher(checkRaw);
+        let liveAccepted: boolean | null = null;
+        let liveReasonCode = sc.expectedCode;
+        if (txRes.receipt) {
+          if (txRes.receipt.status !== "0x1") {
+            liveAccepted = false;
+            liveReasonCode = "TX_REVERTED";
+          } else {
+            const parsedLogs = decodeReceiptLogs(txRes.receipt);
+            const refusedLog = parsedLogs.find((l) => l.event === "PaymentRefused");
+            const paidLog = parsedLogs.find((l) => l.event === "MerchantPaid");
+            if (refusedLog) {
+              liveAccepted = false;
+              liveReasonCode = refusedLog.fields.reasonCode || sc.expectedCode;
+            } else if (paidLog) {
+              liveAccepted = true;
+              liveReasonCode = "SETTLED";
+            }
+          }
+        } else {
+          const checkRaw = await ethCall(config.rpcUrl, config.vaultAddress, viewCalldata);
+          const decoded = decodeViewCheckVoucher(checkRaw);
+          liveAccepted = decoded.ok;
+          liveReasonCode = decoded.ok ? "SETTLED_PENDING" : decoded.reasonCode;
+        }
 
         setResult({
           scenario: sc,
           mode: "live-tx",
-          accepted: sc.id === "pay_ok" ? true : decoded.ok,
-          reasonCode: sc.id === "pay_ok" ? "SETTLED" : decoded.reasonCode,
+          accepted: liveAccepted,
+          reasonCode: liveReasonCode,
           deltaFormatted: `${formatUnits6(delta)} USDT0`,
           chainIdUsed: liveChainId,
           voucherJson,
           calldata: simCalldata,
           digest: signed.digest,
+          reasonHash,
+          guardianApprovalUrl: liveReasonCode === "NEEDS_GUARDIAN_APPROVAL" ? guardianUrlCandidate : undefined,
+          tapeSendDraft: liveReasonCode === "NEEDS_GUARDIAN_APPROVAL" ? tapeSendCandidate : undefined,
           txHash,
           receiptStatus,
           receiptGas,
           tapeOutEvalHex,
-          note: "Executed live transaction on-chain via trySimulateAndRecord().",
+          note: `Executed live transaction via ${reasonHash ? "trySimulateAndRecordWithReason()" : "trySimulateAndRecord()"}.${latchTxHashNote}`,
         });
         return;
       }
@@ -362,6 +419,9 @@ export function Try({ config }: TryProps) {
         voucherJson,
         calldata: viewCalldata,
         digest: signed.digest,
+        reasonHash,
+        guardianApprovalUrl: decoded.reasonCode === "NEEDS_GUARDIAN_APPROVAL" ? guardianUrlCandidate : undefined,
+        tapeSendDraft: decoded.reasonCode === "NEEDS_GUARDIAN_APPROVAL" ? tapeSendCandidate : undefined,
         tapeOutEvalHex,
         note: simNote,
       });
@@ -463,6 +523,16 @@ export function Try({ config }: TryProps) {
                   spellCheck={false}
                   value={rogueInput}
                   onChange={(e) => setRogueInput(e.target.value)}
+                />
+              </div>
+              <div className="field" style={{ gridColumn: "1 / -1" }}>
+                <label className="field-label" htmlFor="try-reason">Proof-of-Intent Reason (hashed to bytes32)</label>
+                <input
+                  id="try-reason"
+                  className="input"
+                  type="text"
+                  value={intentReason}
+                  onChange={(e) => setIntentReason(e.target.value)}
                 />
               </div>
             </div>
@@ -579,6 +649,25 @@ export function Try({ config }: TryProps) {
                   <span className="muted">Chain ID / Mode:</span>
                   <span className="tabular">{result.chainIdUsed} / {result.mode}</span>
                 </div>
+                {result.reasonHash && (
+                  <div className="row-wrap text-sm" style={{ justifyContent: "space-between" }}>
+                    <span className="muted">Proof-of-Intent Hash:</span>
+                    <code className="mono">{result.reasonHash.slice(0, 14)}…{result.reasonHash.slice(-8)}</code>
+                  </div>
+                )}
+                {result.guardianApprovalUrl && (
+                  <div className="stack-sm" style={{ borderTop: "1px solid var(--border)", paddingTop: "0.5rem" }}>
+                    <div className="row-wrap" style={{ justifyContent: "space-between" }}>
+                      <strong className="text-sm">Guardian Escalation (TapeSend / DeWEB)</strong>
+                      <a className="btn btn-sm btn-primary" href={result.guardianApprovalUrl}>
+                        1-Click Approve in Verify
+                      </a>
+                    </div>
+                    {result.tapeSendDraft && (
+                      <pre className="code-box">{result.tapeSendDraft}</pre>
+                    )}
+                  </div>
+                )}
                 {result.tapeOutEvalHex && (
                   <div className="row-wrap text-sm" style={{ justifyContent: "space-between" }}>
                     <span className="muted">TapeOut Processor.eval(0x03):</span>

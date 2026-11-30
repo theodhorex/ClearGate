@@ -67,6 +67,8 @@ export function App() {
         preset: "xlayer",
         rpcUrl: XLAYER_PRESET.rpcUrl,
         chainId: XLAYER_PRESET.chainId,
+        vaultAddress: "",
+        naiveAddress: "",
         processorAddress: XLAYER_PRESET.processorAddress,
         containerOpener: XLAYER_PRESET.containerOpener,
         circuitId: XLAYER_PRESET.circuitId,
@@ -90,6 +92,11 @@ export function App() {
         preset: "anvil",
         rpcUrl: ANVIL_PRESET.rpcUrl,
         chainId: ANVIL_PRESET.chainId,
+        vaultAddress: "",
+        naiveAddress: "",
+        processorAddress: ANVIL_PRESET.processorAddress,
+        containerOpener: ANVIL_PRESET.containerOpener,
+        circuitId: ANVIL_PRESET.circuitId,
       }));
     }
   }

@@ -39,11 +39,11 @@ export const XLAYER_TESTNET_PRESET = {
   chainId: 1952,
   rpcUrl: "https://testrpc.xlayer.tech",
   explorerBase: "https://www.oklink.com/x-layer-testnet",
-  vaultAddress: "0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f",
-  naiveAddress: "0x020e37fc1babc0e77b63defe9203903355c0de69",
-  usdt0: "0x53c1820843446f413c8d7c4f7f732e5da309753d",
-  processorAddress: "0xb46b49f5b6493e1b6178469320eb166da4b16b78",
-  containerOpener: "0x8884a8b8745ecb00067458d4cf2a0749a819e501",
+  vaultAddress: "0xad1aa003d4515d0e07663f9855928eae90c98e4e",
+  naiveAddress: "0x2a278af084e640934094a3d1c14c39c9d90bd120",
+  usdt0: "0xbc291fcf43eb24fd5d878aa46b94d059b077e560",
+  processorAddress: "0xd16c04801e27005ab390711d81f56675f3541a28",
+  containerOpener: "0x1caaee73f44f5e180aa1da24a423a1c8487b494b",
   circuitId: "1",
 } as const;
 
@@ -208,7 +208,10 @@ function readBool(hexNoPrefix: string, slot: number): boolean {
 
 function readDynBytes(hexNoPrefix: string, byteOffset: number): `0x${string}` {
   const charOff = byteOffset * 2;
-  const len = Number(BigInt("0x" + hexNoPrefix.slice(charOff, charOff + 64)));
+  if (hexNoPrefix.length < charOff + 64) return "0x";
+  const lenWord = hexNoPrefix.slice(charOff, charOff + 64);
+  if (!lenWord) return "0x";
+  const len = Number(BigInt("0x" + lenWord));
   const dataHex = hexNoPrefix.slice(charOff + 64, charOff + 64 + len * 2);
   return ("0x" + dataHex) as `0x${string}`;
 }
@@ -505,6 +508,76 @@ export function encodeSyncCircuitLatch(cardId: bigint, circuitInputHex: string):
   ) as `0x${string}`;
 }
 
+export interface AgentTrustScoreView {
+  scoreBps: number;
+  scorePercent: string;
+  tier: "PRIME" | "TRUSTED" | "CAUTION" | "RESTRICTED";
+  successfulSettlements: bigint;
+  refusalCount: bigint;
+  guardianApprovalsUsed: bigint;
+  latchTrips: bigint;
+  lastReasonHash: string;
+}
+
+export function trustTierFromBps(scoreBps: number): "PRIME" | "TRUSTED" | "CAUTION" | "RESTRICTED" {
+  if (scoreBps >= 8000) return "PRIME";
+  if (scoreBps >= 5000) return "TRUSTED";
+  if (scoreBps >= 2500) return "CAUTION";
+  return "RESTRICTED";
+}
+
+export function encodeGetAgentTrustScore(cardId: bigint): `0x${string}` {
+  return (selector("getAgentTrustScore(uint256)") + encUint(cardId)) as `0x${string}`;
+}
+
+export function decodeGetAgentTrustScore(rawHex: string): AgentTrustScoreView {
+  const h = rawHex.startsWith("0x") ? rawHex.slice(2) : rawHex;
+  const scoreBps = Number(readUint(h, 0));
+  return {
+    scoreBps,
+    scorePercent: (scoreBps / 100).toFixed(2),
+    tier: trustTierFromBps(scoreBps),
+    successfulSettlements: readUint(h, 1),
+    refusalCount: readUint(h, 2),
+    guardianApprovalsUsed: readUint(h, 3),
+    latchTrips: readUint(h, 4),
+    lastReasonHash: "0x" + h.slice(5 * 64, 6 * 64).padEnd(64, "0"),
+  };
+}
+
+export function encodeSyncAutoRiskCircuit(cardId: bigint): `0x${string}` {
+  return (selector("syncAutoRiskCircuit(uint256)") + encUint(cardId)) as `0x${string}`;
+}
+
+export function encodeTrySimulateAndRecordWithReason(
+  cardId: bigint,
+  v: SpendingVoucher,
+  reasonHash: string
+): `0x${string}` {
+  return (
+    selector("trySimulateAndRecordWithReason(uint256,(uint256,address,uint256,uint256,uint64,bytes),bytes32)") +
+    encUint(cardId) +
+    encUint(96) +
+    encBytes32(reasonHash) +
+    encodeVoucherTuple(v)
+  ) as `0x${string}`;
+}
+
+export function encodeApproveIntentWithReason(
+  cardId: bigint,
+  intentHash: string,
+  expiresAt: bigint,
+  reasonHash: string
+): `0x${string}` {
+  return (
+    selector("approveIntentWithReason(uint256,bytes32,uint64,bytes32)") +
+    encUint(cardId) +
+    encBytes32(intentHash) +
+    encUint(expiresAt) +
+    encBytes32(reasonHash)
+  ) as `0x${string}`;
+}
+
 // --- TapeOut Processor & ContainerOpener Encoders ---
 
 export function encodeTapeOutEval(circuitId: bigint, inputsHex: string): `0x${string}` {
@@ -578,6 +651,9 @@ const TOPIC_LATCH_SYNCED = keccak256Utf8("CircuitLatchSynced(uint256,bytes,bytes
 const TOPIC_CARD_REVOKED = keccak256Utf8("CardRevoked(uint256,uint64)");
 const TOPIC_DEPOSITED = keccak256Utf8("CollateralDeposited(uint256,address,uint256,uint256)");
 const TOPIC_NAIVE_PAID = keccak256Utf8("NaivePaymentExecuted(address,uint256)");
+const TOPIC_REASON_BOUND = keccak256Utf8("IntentReasonBound(uint256,bytes32,bytes32)");
+const TOPIC_TRUST_UPDATED = keccak256Utf8("TrustTelemetryUpdated(uint256,uint16,uint64,uint64,bytes32)");
+const TOPIC_AUTO_RISK = keccak256Utf8("AutoRiskCircuitEvaluated(uint256,bytes1,bool)");
 
 export interface TxReceipt {
   transactionHash: `0x${string}`;
@@ -716,6 +792,43 @@ export function decodeReceiptLogs(receipt: TxReceipt): DecodedReceiptLog[] {
         },
       };
     }
+    if (t0 === TOPIC_REASON_BOUND) {
+      return {
+        index,
+        address: log.address,
+        event: "IntentReasonBound",
+        fields: {
+          cardId: topicUint(1),
+          intentHash: log.topics[2] || "",
+          reasonHash: "0x" + d.slice(0, 64),
+        },
+      };
+    }
+    if (t0 === TOPIC_TRUST_UPDATED) {
+      return {
+        index,
+        address: log.address,
+        event: "TrustTelemetryUpdated",
+        fields: {
+          cardId: topicUint(1),
+          score: (Number(readUint(d, 0)) / 100).toFixed(2) + "/100",
+          settled: readUint(d, 1).toString(),
+          refusals: readUint(d, 2).toString(),
+        },
+      };
+    }
+    if (t0 === TOPIC_AUTO_RISK) {
+      return {
+        index,
+        address: log.address,
+        event: "AutoRiskCircuitEvaluated",
+        fields: {
+          cardId: topicUint(1),
+          riskInput: "0x" + d.slice(0, 2),
+          frozenTriggered: String(readBool(d, 1)),
+        },
+      };
+    }
     return {
       index,
       address: log.address,
@@ -758,6 +871,7 @@ export async function sendContractTx(params: {
   data: `0x${string}`;
   from?: string;
   preferAnvilAccount?: boolean;
+  expectedChainId?: number;
 }): Promise<{ txHash: `0x${string}`; receipt: TxReceipt | null; signerUsed: string }> {
   let txHash: `0x${string}`;
   let signerUsed = params.from || "";
@@ -775,6 +889,15 @@ export async function sendContractTx(params: {
   } else {
     if (!window.ethereum) {
       throw new Error("Connect an EIP-1193 wallet or switch RPC preset to Local Anvil Fork.");
+    }
+    if (params.expectedChainId !== undefined) {
+      const walletChainHex = (await window.ethereum.request({ method: "eth_chainId" })) as string;
+      const walletChainId = Number.parseInt(walletChainHex, 16);
+      if (Number.isFinite(walletChainId) && walletChainId !== params.expectedChainId) {
+        throw new Error(
+          `Wallet network mismatch: browser wallet is on Chain ID ${walletChainId}, expected Chain ID ${params.expectedChainId}. Switch wallet network first.`
+        );
+      }
     }
     const accounts = await connectWallet();
     const sender = params.from || accounts[0];
