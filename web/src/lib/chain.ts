@@ -39,6 +39,11 @@ export const XLAYER_TESTNET_PRESET = {
   chainId: 1952,
   rpcUrl: "https://testrpc.xlayer.tech",
   explorerBase: "https://www.oklink.com/xlayer-test",
+  vaultAddress: "0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f",
+  naiveAddress: "0x020e37fc1babc0e77b63defe9203903355c0de69",
+  usdt0: "0x53c1820843446f413c8d7c4f7f732e5da309753d",
+  processorAddress: "0xb46b49f5b6493e1b6178469320eb166da4b16b78",
+  containerOpener: "0x8884a8b8745ecb00067458d4cf2a0749a819e501",
   circuitId: "1",
 } as const;
 
@@ -78,15 +83,15 @@ export interface ClearGateConfig {
 const STORAGE_KEY = "cleargate_config_v1";
 
 export const DEFAULT_CONFIG: ClearGateConfig = {
-  preset: "xlayer",
-  rpcUrl: XLAYER_PRESET.rpcUrl,
-  chainId: XLAYER_PRESET.chainId,
-  vaultAddress: "",
-  naiveAddress: "",
+  preset: "xlayer-testnet",
+  rpcUrl: XLAYER_TESTNET_PRESET.rpcUrl,
+  chainId: XLAYER_TESTNET_PRESET.chainId,
+  vaultAddress: XLAYER_TESTNET_PRESET.vaultAddress,
+  naiveAddress: XLAYER_TESTNET_PRESET.naiveAddress,
   cardId: "1",
-  processorAddress: XLAYER_PRESET.processorAddress,
-  containerOpener: XLAYER_PRESET.containerOpener,
-  circuitId: XLAYER_PRESET.circuitId,
+  processorAddress: XLAYER_TESTNET_PRESET.processorAddress,
+  containerOpener: XLAYER_TESTNET_PRESET.containerOpener,
+  circuitId: XLAYER_TESTNET_PRESET.circuitId,
   merchantA: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
   merchantB: "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
   rogueAddress: "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",

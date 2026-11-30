@@ -77,7 +77,12 @@ export function App() {
         preset: "xlayer-testnet",
         rpcUrl: XLAYER_TESTNET_PRESET.rpcUrl,
         chainId: XLAYER_TESTNET_PRESET.chainId,
+        vaultAddress: XLAYER_TESTNET_PRESET.vaultAddress,
+        naiveAddress: XLAYER_TESTNET_PRESET.naiveAddress,
+        processorAddress: XLAYER_TESTNET_PRESET.processorAddress,
+        containerOpener: XLAYER_TESTNET_PRESET.containerOpener,
         circuitId: XLAYER_TESTNET_PRESET.circuitId,
+        cardId: "1",
       }));
     } else {
       setDraft((d) => ({
