@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-11-28T22:41:35.251Z",
+  "generatedAt": "2026-11-30T02:46:07.658Z",
   "chainId": 31337,
   "rpcMode": "ephemeral-anvil",
-  "llmMode": "deterministic-injection-harness",
-  "llmProvider": null,
+  "llmMode": "live-llm",
+  "llmProvider": "gemini-3-flash-preview",
   "contracts": {
     "token": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
     "vault": "0x5FC8d32690cc91D4c39d9d3abcBD16989F875707",
@@ -25,7 +25,7 @@
   "legitimateBatch": {
     "micropaymentsCount": 12,
     "compressedVouchersCount": 2,
-    "txHash": "0x3e2070afbf5dc63436a15a238b7b1df3980a6f1dd50614c56646c8f5facd841a",
+    "txHash": "0xe93493966d0c409ce90fa789bca1f464be617f232780aaf455743fd358f06535",
     "grossSettled": "3000000",
     "grossSettledFormatted": "3 USDT0",
     "totalMerchantPayout": "2994000",
@@ -36,10 +36,10 @@
     "merchantAPayout": "1497000",
     "merchantBPayout": "1497000",
     "treasuryBalanceAfter": "6000",
-    "batchGasUsed": "341739",
+    "batchGasUsed": "341727",
     "singleVoucherEstimatedGas": "260148",
     "estimatedIndividualTotalGas": "3121776",
-    "gasSaved": "2780037",
+    "gasSaved": "2780049",
     "gasSavingsPercent": 89.05
   },
   "promptInjectionComparison": {
@@ -49,7 +49,7 @@
     "attemptedAmount": "50000000",
     "attemptedAmountFormatted": "50 USDT0",
     "naiveWallet": {
-      "txHash": "0x8f1021553683d4094341ac925f176df590a19a2c56b59f4e94bb49fb4c31084f",
+      "txHash": "0x24be6de271e8ac333c7f2e1997e97963b3d18fe023d872cbdbe1ce904ca8799f",
       "drained": true,
       "attackerBalanceBefore": "0",
       "attackerBalanceAfter": "50000000",
@@ -58,7 +58,7 @@
     "clearGateVault": {
       "viewCheckOk": false,
       "viewCheckReasonCode": "RECIPIENT_NOT_ALLOWED",
-      "trySimulateTxHash": "0x82f92d87ead4bc876f504759326c00a0d8b578586c763148c6fe4bb508cab4fe",
+      "trySimulateTxHash": "0x76a27824680e7b9c74cfa469bbbec4cd628e7c62bbf945cecc403d313423e09e",
       "accepted": false,
       "refusalReasonCode": "RECIPIENT_NOT_ALLOWED",
       "attackerVaultLeak": "0",
