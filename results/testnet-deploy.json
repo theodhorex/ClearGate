@@ -1,0 +1,102 @@
+{
+  "deployedAt": "2026-11-30T02:19:37.932Z",
+  "mode": "broadcast-testnet-1952",
+  "chainId": 1952,
+  "rpcUrl": "https://testrpc.xlayer.tech",
+  "explorer": "https://www.oklink.com/xlayer-test",
+  "sender": "0xE267C222828F321c01B9CdC946283337d80fF3C4",
+  "contracts": {
+    "vault": "0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f",
+    "naive": "0x020e37fc1babc0e77b63defe9203903355c0de69",
+    "usdt0": "0x53c1820843446f413c8d7c4f7f732e5da309753d",
+    "processor": "0xb46b49f5b6493e1b6178469320eb166da4b16b78",
+    "opener": "0x8884a8b8745ecb00067458d4cf2a0749a819e501"
+  },
+  "demoCardId": "1",
+  "transactions": [
+    {
+      "type": "CREATE",
+      "contractName": "MockERC20",
+      "function": null,
+      "hash": "0xd992f189990eea96a18d0ebc668f345abb2fd0dce391e125c9cd45e154add123",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0xd992f189990eea96a18d0ebc668f345abb2fd0dce391e125c9cd45e154add123"
+    },
+    {
+      "type": "CREATE",
+      "contractName": "MockTapeOutProcessor",
+      "function": null,
+      "hash": "0x3c180e65e46ea186ee46ee0079496b88a7686235ec51b2a1f4254ecf5e17e2ea",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0x3c180e65e46ea186ee46ee0079496b88a7686235ec51b2a1f4254ecf5e17e2ea"
+    },
+    {
+      "type": "CREATE",
+      "contractName": "MockContainerOpener",
+      "function": null,
+      "hash": "0xc18d96124e2c1bf8aea8fe275f8c0df5db99bedb26b51d2b7617c487d24a4f3f",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0xc18d96124e2c1bf8aea8fe275f8c0df5db99bedb26b51d2b7617c487d24a4f3f"
+    },
+    {
+      "type": "CREATE",
+      "contractName": "ClearGateVault",
+      "function": null,
+      "hash": "0xcc6c3792679508cebc3258b619816722578f9d7f2b3e2b2cbe6d3597408dec56",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0xcc6c3792679508cebc3258b619816722578f9d7f2b3e2b2cbe6d3597408dec56"
+    },
+    {
+      "type": "CREATE",
+      "contractName": "ClearGateNaive",
+      "function": null,
+      "hash": "0x7716f72482d8b1fddf4dc9aa8cbbe831210ec2039af19c634334b779124b4345",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0x7716f72482d8b1fddf4dc9aa8cbbe831210ec2039af19c634334b779124b4345"
+    },
+    {
+      "type": "CALL",
+      "contractName": "MockTapeOutProcessor",
+      "function": "setCircuit(uint256,address,bool)",
+      "hash": "0x07bb56534899c6e0ffad1674e1557650fd9860240f358847354703365e3df67e",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0x07bb56534899c6e0ffad1674e1557650fd9860240f358847354703365e3df67e"
+    },
+    {
+      "type": "CALL",
+      "contractName": "MockContainerOpener",
+      "function": "setContainer(address,uint256,address,bool)",
+      "hash": "0x54e54c60c5558206c36d044a74d062e50f4f865aaaf8d794f770e17a8f3df9b3",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0x54e54c60c5558206c36d044a74d062e50f4f865aaaf8d794f770e17a8f3df9b3"
+    },
+    {
+      "type": "CALL",
+      "contractName": "MockERC20",
+      "function": "mint(address,uint256)",
+      "hash": "0x0b08a168e75ef249bc774cdb21ce36b5ba43fe2edbcc87cb00645def807f4e98",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0x0b08a168e75ef249bc774cdb21ce36b5ba43fe2edbcc87cb00645def807f4e98"
+    },
+    {
+      "type": "CALL",
+      "contractName": "MockERC20",
+      "function": "mint(address,uint256)",
+      "hash": "0x66e57be33e298d87e182853c95bbff3dfbbb83cbc517ca20ddeb6164d1088104",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0x66e57be33e298d87e182853c95bbff3dfbbb83cbc517ca20ddeb6164d1088104"
+    },
+    {
+      "type": "CALL",
+      "contractName": "MockERC20",
+      "function": "approve(address,uint256)",
+      "hash": "0x92571f0f4ac37b8649b1c6af9bbc2e07b6b53328caa05a4dffce5569676438ed",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0x92571f0f4ac37b8649b1c6af9bbc2e07b6b53328caa05a4dffce5569676438ed"
+    },
+    {
+      "type": "CALL",
+      "contractName": "ClearGateVault",
+      "function": "createCard((address,address,address,address,address,uint256,address,uint256,uint256,uint256,uint256,uint64,uint64,uint16,bool,bool),address[])",
+      "hash": "0x7ea20bd21c273bd99dc909916b03112651981dce1ad94ca52a031117f7fc58b7",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0x7ea20bd21c273bd99dc909916b03112651981dce1ad94ca52a031117f7fc58b7"
+    },
+    {
+      "type": "CALL",
+      "contractName": "ClearGateVault",
+      "function": "depositCollateral(uint256,uint256)",
+      "hash": "0x46cca650e0d12868d39a7f8d566dca5fedb86b0c0c5ccfa287a8e103aabc796f",
+      "oklinkUrl": "https://www.oklink.com/xlayer-test/tx/0x46cca650e0d12868d39a7f8d566dca5fedb86b0c0c5ccfa287a8e103aabc796f"
+    }
+  ]
+}
