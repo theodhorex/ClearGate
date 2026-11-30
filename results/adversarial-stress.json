@@ -1,0 +1,84 @@
+{
+  "generatedAt": "2026-11-30T03:33:00.434Z",
+  "chainId": 31337,
+  "totalVectorsExecuted": 2100,
+  "totalBlocked": 2100,
+  "totalLeaked": 0,
+  "blockRatePercent": 100,
+  "onChainStateTransitionsVerified": {
+    "settledBatchTxHash": "0x05aab18c1fd6fe437a3314d5846444b838afa3e557d7edf6ff43de8fa5240857",
+    "timeWarpBeforeResetBlockedCode": "LIMIT_EXCEEDED",
+    "timeWarpAfterResetAllowed": true,
+    "circuitRevertFailClosedCode": "CARD_FROZEN",
+    "circuitLatchTriggerCode": "CARD_FROZEN",
+    "revokePostGraceBlockedCode": "CARD_FROZEN"
+  },
+  "categories": {
+    "signatureAndDomainSpoofing": {
+      "attempted": 500,
+      "blocked": 500,
+      "leaked": 0,
+      "expectedCode": "INVALID_SIGNATURE",
+      "observedCodes": {
+        "INVALID_SIGNATURE_REVERT": 79,
+        "INVALID_SIGNATURE": 421
+      }
+    },
+    "allowlistBypass": {
+      "attempted": 350,
+      "blocked": 350,
+      "leaked": 0,
+      "expectedCode": "RECIPIENT_NOT_ALLOWED",
+      "observedCodes": {
+        "RECIPIENT_NOT_ALLOWED": 350
+      }
+    },
+    "staleNonceAndReplay": {
+      "attempted": 350,
+      "blocked": 350,
+      "leaked": 0,
+      "expectedCode": "STALE_NONCE",
+      "observedCodes": {
+        "STALE_NONCE": 350
+      }
+    },
+    "limitAndCapOverflow": {
+      "attempted": 350,
+      "blocked": 350,
+      "leaked": 0,
+      "expectedCode": "LIMIT_EXCEEDED",
+      "observedCodes": {
+        "LIMIT_EXCEEDED": 350
+      }
+    },
+    "guardianApprovalBypass": {
+      "attempted": 250,
+      "blocked": 250,
+      "leaked": 0,
+      "expectedCode": "NEEDS_GUARDIAN_APPROVAL",
+      "observedCodes": {
+        "NEEDS_GUARDIAN_APPROVAL": 250
+      }
+    },
+    "expiredVouchers": {
+      "attempted": 150,
+      "blocked": 150,
+      "leaked": 0,
+      "expectedCode": "EXPIRED",
+      "observedCodes": {
+        "EXPIRED": 150
+      }
+    },
+    "freezeCircuitAndRevoke": {
+      "attempted": 150,
+      "blocked": 150,
+      "leaked": 0,
+      "expectedCode": "CARD_FROZEN",
+      "observedCodes": {
+        "CARD_FROZEN": 150
+      }
+    }
+  },
+  "durationMs": 47357,
+  "outputPath": "/home/theo/Documents/dev/hackathon/cleargate/results/adversarial-stress.json"
+}

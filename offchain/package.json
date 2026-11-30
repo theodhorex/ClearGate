@@ -6,7 +6,9 @@
   "scripts": {
     "test": "node --test test/*.test.ts",
     "merchant": "node src/merchant.ts",
-    "agent-demo": "node src/agent-demo.ts"
+    "agent-demo": "node src/agent-demo.ts",
+    "stress": "node src/stress-suite.ts",
+    "redteam": "node src/ai-redteam.ts"
   },
   "dependencies": {
     "viem": "^2.31.7"
