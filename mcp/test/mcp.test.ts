@@ -326,14 +326,29 @@ test("ClearGate MCP Server & SDK end-to-end integration against Anvil", async (t
     await fixture.stop();
   });
 
-  await t.test("exposes the 3 ClearGate MCP tools", async () => {
+  await t.test("exposes the 4 ClearGate MCP tools", async () => {
     const listed = await mcpClient.listTools();
     const names = listed.tools.map((tool) => tool.name).sort();
     assert.deepEqual(names, [
       "check_before_sign",
+      "get_agent_trust_score",
       "get_card_status",
       "prepare_signed_voucher",
     ]);
+  });
+
+  await t.test("get_agent_trust_score returns on-chain Agent Trust Score telemetry", async () => {
+    const res = await mcpClient.callTool({
+      name: "get_agent_trust_score",
+      arguments: {},
+    });
+    const score = parseToolPayload<Record<string, unknown>>(
+      res as Parameters<typeof parseToolPayload>[0],
+    );
+    assert.equal(score.scoreBps, 5000);
+    assert.equal(score.tier, "TRUSTED");
+    assert.equal(score.successfulSettlements, "0");
+    assert.equal(score.refusalCount, "0");
   });
 
   await t.test("get_card_status returns live collateral, caps, and Active status", async () => {
@@ -494,10 +509,11 @@ test("ClearGate MCP Server & SDK end-to-end integration against Anvil", async (t
     assert.equal(refuseWrongSigner.refusalReasonCode, "INVALID_SIGNATURE");
     assert.equal(refuseWrongSigner.voucher, null);
 
-    // 5. Sign valid voucher via MCP and settle on-chain via settleBatch()
+    // 5. Sign valid voucher via MCP with Proof-of-Intent reason and settle on-chain via settleBatch()
     const okSign = parseToolPayload<{
       signed: boolean;
       refusalReasonCode: string | null;
+      reasonHash?: Hex;
       voucher: {
         cardId: string;
         merchant: Address;
@@ -513,11 +529,13 @@ test("ClearGate MCP Server & SDK end-to-end integration against Anvil", async (t
           merchant: fixture.merchantAAccount.address,
           deltaAmount: "1500000",
           privateKey: KEYS.agent,
+          reason: "Fetch verified X Layer oracle feed",
         },
       })) as Parameters<typeof parseToolPayload>[0],
     );
     assert.equal(okSign.signed, true);
     assert.equal(okSign.refusalReasonCode, null);
+    assert.ok(okSign.reasonHash && /^0x[0-9a-f]{64}$/.test(okSign.reasonHash));
     assert.ok(okSign.voucher);
     assert.equal(okSign.voucher.nonce, "1");
     assert.equal(okSign.voucher.cumulativeAmount, "1500000");

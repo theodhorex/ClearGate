@@ -14,6 +14,7 @@ import { z } from "zod";
 import {
   ClearGateClient,
   serializeVoucher,
+  type AgentTrustScoreResult,
   type CardStatusResult,
   type CheckBeforeSignResult,
   type PrepareSignedVoucherResult,
@@ -48,6 +49,20 @@ const chainIdSchema = z
   .describe(
     "Chain ID: 1952 (X Layer Testnet), 196 (X Layer Mainnet), or 31337 (Anvil)",
   );
+
+function serializeTrustScore(trust: AgentTrustScoreResult) {
+  return {
+    cardId: trust.cardId.toString(),
+    scoreBps: trust.scoreBps,
+    scorePercent: trust.scorePercent,
+    tier: trust.tier,
+    successfulSettlements: trust.successfulSettlements.toString(),
+    refusalCount: trust.refusalCount.toString(),
+    guardianApprovalsUsed: trust.guardianApprovalsUsed.toString(),
+    latchTrips: trust.latchTrips.toString(),
+    lastReasonHash: trust.lastReasonHash,
+  };
+}
 
 function serializeCardStatus(status: CardStatusResult) {
   return {
@@ -84,6 +99,7 @@ function serializeCardStatus(status: CardStatusResult) {
     circuitState: status.circuitState,
     remainingTotalBudget: status.remainingTotalBudget.toString(),
     remainingDailyBudget: status.remainingDailyBudget.toString(),
+    ...(status.trustScore ? { trustScore: serializeTrustScore(status.trustScore) } : {}),
   };
 }
 
@@ -110,6 +126,8 @@ function serializePrepareResult(result: PrepareSignedVoucherResult) {
     refusalReasonCode: result.refusalReasonCode,
     voucher: result.voucher ? serializeVoucher(result.voucher) : null,
     check: serializeCheckResult(result.check),
+    ...(result.reasonHash ? { reasonHash: result.reasonHash } : {}),
+    ...(result.guardianApprovalUrl ? { guardianApprovalUrl: result.guardianApprovalUrl } : {}),
   };
 }
 
@@ -129,7 +147,8 @@ function resolveClient(
   }
   const vaultAddress = getAddress(rawVault);
   const rpcUrl = args.rpcUrl ?? defaults.rpcUrl;
-  const chainId = args.chainId ?? defaults.chainId;
+  const chainId =
+    args.chainId ?? (args.rpcUrl === undefined ? defaults.chainId : undefined);
 
   // Reuse injected publicClient when caller did not override rpcUrl/chainId.
   const canReusePublicClient =
@@ -294,6 +313,11 @@ export function createClearGateMcpServer(
         validUntil: uintInputSchema
           .optional()
           .describe("Optional UNIX timestamp expiry (defaults to block.timestamp + 3600)"),
+        reason: z
+          .string()
+          .max(240)
+          .optional()
+          .describe("Optional human-readable intent reason hashed into Proof-of-Intent reasonHash"),
         vaultAddress: evmAddressSchema
           .optional()
           .describe("ClearGateVault contract address"),
@@ -321,8 +345,38 @@ export function createClearGateMcpServer(
           privateKey,
           nonce: args.nonce,
           validUntil: args.validUntil,
+          reason: args.reason,
         });
         return toolJsonResult(serializePrepareResult(result));
+      } catch (err) {
+        return toolErrorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_agent_trust_score",
+    {
+      title: "Get On-Chain Agent Trust Score",
+      description:
+        "Query deterministic Agent Trust Score (0..10000 bps), compliant settlement count, refusal count, guardian escalations, TapeOut latch trips, and last Proof-of-Intent reason hash.",
+      inputSchema: {
+        cardId: uintInputSchema
+          .optional()
+          .describe("ClearGate card ID (defaults to server configuration if omitted)"),
+        vaultAddress: evmAddressSchema
+          .optional()
+          .describe("ClearGateVault contract address"),
+        rpcUrl: z.string().url().optional().describe("Optional JSON-RPC URL"),
+        chainId: chainIdSchema.optional(),
+      },
+    },
+    async (args) => {
+      try {
+        const client = resolveClient(defaults, args);
+        const cardId = resolveCardId(defaults, args.cardId);
+        const score = await client.getAgentTrustScore(cardId);
+        return toolJsonResult(serializeTrustScore(score));
       } catch (err) {
         return toolErrorResult(err);
       }

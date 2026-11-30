@@ -4,10 +4,13 @@ import { fileURLToPath } from "node:url";
 import {
   createPublicClient,
   defineChain,
+  formatUnits,
   getAddress,
   http,
   isAddress,
   isHex,
+  keccak256,
+  toHex,
   type Abi,
   type Account,
   type Address,
@@ -173,6 +176,20 @@ export interface CardMandate {
   circuitState: Hex;
 }
 
+export type TrustTier = "PRIME" | "TRUSTED" | "CAUTION" | "RESTRICTED";
+
+export interface AgentTrustScoreResult {
+  cardId: bigint;
+  scoreBps: number;
+  scorePercent: string;
+  tier: TrustTier;
+  successfulSettlements: bigint;
+  refusalCount: bigint;
+  guardianApprovalsUsed: bigint;
+  latchTrips: bigint;
+  lastReasonHash: Hex;
+}
+
 export interface CardStatusResult {
   cardId: bigint;
   chainId: number;
@@ -207,6 +224,7 @@ export interface CardStatusResult {
   circuitState: Hex;
   remainingTotalBudget: bigint;
   remainingDailyBudget: bigint;
+  trustScore?: AgentTrustScoreResult;
 }
 
 export interface SpendingVoucher {
@@ -266,6 +284,8 @@ export interface PrepareSignedVoucherParams {
   privateKey: Hex;
   nonce?: bigint | number | string;
   validUntil?: bigint | number | string;
+  reason?: string;
+  reasonHash?: Hex;
 }
 
 export interface PrepareSignedVoucherResult {
@@ -273,6 +293,8 @@ export interface PrepareSignedVoucherResult {
   refusalReasonCode: CheckReasonCode | null;
   voucher: SpendingVoucher | null;
   check: CheckBeforeSignResult;
+  reasonHash?: Hex;
+  guardianApprovalUrl?: string;
 }
 
 export function serializeVoucher(
@@ -402,9 +424,36 @@ export class ClearGateClient {
     return this.cachedChainId;
   }
 
+  async getAgentTrustScore(cardIdInput: bigint | number | string): Promise<AgentTrustScoreResult> {
+    const cardId = normalizeUint(cardIdInput, "cardId");
+    const [scoreBps, successfulSettlements, refusalCount, guardianApprovalsUsed, latchTrips, lastReasonHash] =
+      (await this.publicClient.readContract({
+        address: this.vaultAddress,
+        abi: clearGateVaultAbi,
+        functionName: "getAgentTrustScore",
+        args: [cardId],
+      })) as readonly [number, bigint, bigint, bigint, bigint, Hex];
+
+    const scoreNum = Number(scoreBps);
+    const tier: TrustTier =
+      scoreNum >= 8000 ? "PRIME" : scoreNum >= 5000 ? "TRUSTED" : scoreNum >= 2500 ? "CAUTION" : "RESTRICTED";
+
+    return {
+      cardId,
+      scoreBps: scoreNum,
+      scorePercent: (scoreNum / 100).toFixed(2),
+      tier,
+      successfulSettlements: BigInt(successfulSettlements),
+      refusalCount: BigInt(refusalCount),
+      guardianApprovalsUsed: BigInt(guardianApprovalsUsed),
+      latchTrips: BigInt(latchTrips),
+      lastReasonHash,
+    };
+  }
+
   async getCardStatus(cardIdInput: bigint | number | string): Promise<CardStatusResult> {
     const cardId = normalizeUint(cardIdInput, "cardId");
-    const [chainId, rawCard, remainingTotalBudget, remainingDailyBudget] =
+    const [chainId, rawCard, remainingTotalBudget, remainingDailyBudget, trustScore] =
       await Promise.all([
         this.getChainId(),
         this.publicClient.readContract({
@@ -425,6 +474,7 @@ export class ClearGateClient {
           functionName: "remainingDailyBudget",
           args: [cardId],
         }) as Promise<bigint>,
+        this.getAgentTrustScore(cardId).catch(() => undefined),
       ]);
 
     const card = normalizeCardMandate(rawCard);
@@ -440,6 +490,7 @@ export class ClearGateClient {
       isCardFrozen: card.status === 1,
       remainingTotalBudget: BigInt(remainingTotalBudget),
       remainingDailyBudget: BigInt(remainingDailyBudget),
+      ...(trustScore ? { trustScore } : {}),
     };
   }
 
@@ -695,6 +746,12 @@ export class ClearGateClient {
       throw new Error("prepareSignedVoucher requires a valid hex privateKey");
     }
 
+    const reasonHash =
+      params.reasonHash ??
+      (params.reason && params.reason.trim().length > 0
+        ? keccak256(toHex(params.reason.trim()))
+        : undefined);
+
     // Always preflight before signing; passing privateKey also checks signer match on-chain.
     const check = await this.checkBeforeSign({
       cardId: params.cardId,
@@ -706,11 +763,29 @@ export class ClearGateClient {
     });
 
     if (!check.allowed) {
+      let guardianApprovalUrl: string | undefined;
+      if (check.reasonCode === "NEEDS_GUARDIAN_APPROVAL") {
+        const cid = normalizeUint(params.cardId, "cardId");
+        const chainId = await this.getChainId();
+        const q = new URLSearchParams({
+          vault: this.vaultAddress,
+          card: cid.toString(),
+          chainId: String(chainId),
+          intentMerchant: normalizeAddress(params.merchant, "merchant"),
+          intentDelta: formatUnits(check.deltaAmount, 6),
+          intentNonce: check.suggestedNonce.toString(),
+        });
+        if (check.intentHash) q.set("intentHash", check.intentHash);
+        if (reasonHash) q.set("reasonHash", reasonHash);
+        guardianApprovalUrl = `#/verify?${q.toString()}`;
+      }
       return {
         signed: false,
         refusalReasonCode: check.reasonCode,
         voucher: null,
         check,
+        ...(reasonHash ? { reasonHash } : {}),
+        ...(guardianApprovalUrl ? { guardianApprovalUrl } : {}),
       };
     }
 
@@ -756,6 +831,7 @@ export class ClearGateClient {
           allowed: false,
           reasonCode: reasonCode as CheckReasonCode,
         },
+        ...(reasonHash ? { reasonHash } : {}),
       };
     }
 
@@ -764,6 +840,7 @@ export class ClearGateClient {
       refusalReasonCode: null,
       voucher,
       check,
+      ...(reasonHash ? { reasonHash } : {}),
     };
   }
 }
