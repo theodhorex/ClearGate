@@ -481,4 +481,158 @@ contract ClearGateUnitTest is Test {
         vm.expectRevert(abi.encodeWithSelector(ClearGateVault.InvalidConfig.selector, "ALLOWLIST_FULL"));
         vault.loosenRules(cardId, 5 * DECIMALS, 20 * DECIMALS, 50 * DECIMALS, 3 * DECIMALS, exp, add17th);
     }
+
+    // --- 7. Winner Upgrades & Audit Fixes (Trust Score, Proof-of-Intent, Auto-Risk, ECDSA.tryRecover, State Reset) ---
+
+    function test_malformedSignature_returnsDeterministicInvalidSignatureWithoutRevert() public {
+        uint256 cardId = _createDefaultCard(true);
+        uint64 exp = uint64(block.timestamp + 1 days);
+
+        ClearGateVault.SpendingVoucher memory badLen =
+            _signVoucher(agentPk, cardId, merchantA, DECIMALS, 1, exp);
+        badLen.signature = hex"1234"; // invalid length (2 bytes)
+
+        (bool viewOk, string memory viewReason,) = vault.viewCheckVoucher(cardId, badLen);
+        assertFalse(viewOk);
+        assertEq(viewReason, "INVALID_SIGNATURE");
+
+        (bool simOk, string memory simReason) = vault.trySimulateAndRecord(cardId, badLen);
+        assertFalse(simOk);
+        assertEq(simReason, "INVALID_SIGNATURE");
+    }
+
+    function test_gracePeriod_trySimulateAndRecordMatchesSettleBatchAndViewCheck() public {
+        uint256 cardId = _createDefaultCard(true);
+        uint64 exp = uint64(block.timestamp + 1 days);
+        uint256 t0 = block.timestamp;
+
+        vm.prank(owner);
+        vault.revokeCard(cardId);
+
+        vm.warp(t0 + 150);
+        ClearGateVault.SpendingVoucher memory v =
+            _signVoucher(agentPk, cardId, merchantA, DECIMALS, 1, exp);
+        (bool viewOk, string memory viewCode,) = vault.viewCheckVoucher(cardId, v);
+        assertTrue(viewOk);
+        assertEq(viewCode, "VERIFIED");
+
+        (bool simOk, string memory simCode) = vault.trySimulateAndRecord(cardId, v);
+        assertTrue(simOk);
+        assertEq(simCode, "SETTLED");
+    }
+
+    function test_toggleFreezeUnfreeze_resetsStatefulCircuitLatchState() public {
+        uint256 cardId = _createDefaultCard(true);
+        uint64 exp = uint64(block.timestamp + 1 days);
+
+        vm.prank(owner);
+        bool triggered = vault.syncCircuitLatch(cardId, hex"03");
+        assertTrue(triggered);
+        assertEq(uint8(vault.getCard(cardId).status), uint8(ClearGateVault.CardStatus.Frozen));
+
+        // Guardian unfreezes: clears circuitState so stateful TapeOut processor recovers to Active
+        vm.prank(guardian);
+        vault.toggleFreeze(cardId, false);
+        assertEq(vault.getCard(cardId).circuitState.length, 0);
+
+        ClearGateVault.SpendingVoucher memory v =
+            _signVoucher(agentPk, cardId, merchantA, DECIMALS, 1, exp);
+        (bool simOk, string memory simCode) = vault.trySimulateAndRecord(cardId, v);
+        assertTrue(simOk);
+        assertEq(simCode, "SETTLED");
+    }
+
+    function test_agentTrustScore_proofOfIntent_andAutoRiskHardwareCircuit() public {
+        address[] memory allow = new address[](1);
+        allow[0] = merchantA;
+        ClearGateVault.CardConfig memory cfg = ClearGateVault.CardConfig({
+            owner: owner,
+            guardian: guardian,
+            agentSigner: agentSigner,
+            circuitContainer: container,
+            processorAddress: address(processor),
+            circuitId: CIRCUIT_ID,
+            token: address(usdt),
+            perPaymentCap: 5 * DECIMALS,
+            dailyCap: 10 * DECIMALS,
+            totalBudget: 50 * DECIMALS,
+            approvalThreshold: 2 * DECIMALS,
+            expiry: uint64(block.timestamp + 7 days),
+            gracePeriod: 300,
+            feeBps: 20,
+            enforceCircuitGate: true,
+            sandboxEnabled: true
+        });
+
+        vm.prank(owner);
+        uint256 cardId = vault.createCardWithDeposit(cfg, allow, 50 * DECIMALS);
+        assertEq(vault.getCard(cardId).deposited, 50 * DECIMALS);
+
+        // Baseline fresh score = 5000 bps (50.00 / 100)
+        (uint16 s0,,,,,) = vault.getAgentTrustScore(cardId);
+        assertEq(s0, 5000);
+
+        uint64 exp = uint64(block.timestamp + 1 days);
+        bytes32 rHash = keccak256("Query verified oracle market feed");
+        ClearGateVault.SpendingVoucher memory vOk =
+            _signVoucher(agentPk, cardId, merchantA, DECIMALS, 1, exp);
+        (bool ok1,) = vault.trySimulateAndRecordWithReason(cardId, vOk, rHash);
+        assertTrue(ok1);
+
+        (uint16 s1, uint64 settled1, uint64 ref1,,, bytes32 storedReason) = vault.getAgentTrustScore(cardId);
+        assertEq(s1, 5250);
+        assertEq(settled1, 1);
+        assertEq(ref1, 0);
+        assertEq(storedReason, rHash);
+
+        // Trigger 3 refusals -> score drops & permissionless syncAutoRiskCircuit trips hardware LATCH!
+        ClearGateVault.SpendingVoucher memory vBad =
+            _signVoucher(agentPk, cardId, attacker, 2 * DECIMALS, 1, exp);
+        for (uint256 i = 0; i < 3; i++) {
+            (bool rOk,) = vault.trySimulateAndRecordWithReason(cardId, vBad, keccak256("rogue"));
+            assertFalse(rOk);
+        }
+
+        (, uint64 settled2, uint64 ref2,,,) = vault.getAgentTrustScore(cardId);
+        assertEq(settled2, 1);
+        assertEq(ref2, 3);
+        assertEq(uint8(vault.computeRiskInputByte(cardId)), 0x01);
+
+        vm.prank(attacker); // Watchdog can trigger once refusalCount >= AUTO_RISK_REFUSAL_THRESHOLD
+        (bool freezeTriggered, bytes1 riskByte) = vault.syncAutoRiskCircuit(cardId);
+        assertTrue(freezeTriggered);
+        assertEq(uint8(riskByte), 0x01);
+        assertEq(uint8(vault.getCard(cardId).status), uint8(ClearGateVault.CardStatus.Frozen));
+
+        (uint16 sFrozen,,,, uint64 latchTrips,) = vault.getAgentTrustScore(cardId);
+        assertEq(latchTrips, 1);
+        assertLe(sFrozen, 1500);
+    }
+
+    function test_createCard_rejectsUnopenedContainer() public {
+        opener.setContainer(address(processor), CIRCUIT_ID, container, false);
+        address[] memory allow = new address[](1);
+        allow[0] = merchantA;
+        ClearGateVault.CardConfig memory cfg = ClearGateVault.CardConfig({
+            owner: owner,
+            guardian: guardian,
+            agentSigner: agentSigner,
+            circuitContainer: container,
+            processorAddress: address(processor),
+            circuitId: CIRCUIT_ID,
+            token: address(usdt),
+            perPaymentCap: 5 * DECIMALS,
+            dailyCap: 10 * DECIMALS,
+            totalBudget: 50 * DECIMALS,
+            approvalThreshold: 2 * DECIMALS,
+            expiry: uint64(block.timestamp + 7 days),
+            gracePeriod: 300,
+            feeBps: 20,
+            enforceCircuitGate: true,
+            sandboxEnabled: true
+        });
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(ClearGateVault.InvalidConfig.selector, "CONTAINER_NOT_OPENED"));
+        vault.createCard(cfg, allow);
+    }
 }

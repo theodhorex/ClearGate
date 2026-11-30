@@ -27,13 +27,14 @@ contract MockTapeOutProcessor is ITapeOutProcessor {
         return latchLocked[id] ? bytes(hex"01") : bytes(hex"00");
     }
 
-    function step(uint256 id, bytes calldata, bytes calldata inputs)
+    function step(uint256 id, bytes calldata state, bytes calldata inputs)
         external
         view
         returns (bytes memory newState, bytes memory outputs)
     {
         if (shouldRevert[id]) revert("CIRCUIT_REVERT");
-        bool nextLock = latchLocked[id] || (inputs.length > 0 && (uint8(inputs[0]) & 0x01) == 1);
+        bool prevLock = state.length > 0 && (uint8(state[0]) & 0x01) == 1;
+        bool nextLock = latchLocked[id] || prevLock || (inputs.length > 0 && (uint8(inputs[0]) & 0x01) == 1);
         newState = nextLock ? bytes(hex"01") : bytes(hex"00");
         outputs = newState;
     }

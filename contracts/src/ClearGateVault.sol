@@ -90,9 +90,18 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         uint64 expiresAt;
     }
 
+    struct AgentTelemetry {
+        uint64 successfulSettlements;
+        uint64 refusalCount;
+        uint64 guardianApprovalsUsed;
+        uint64 latchTrips;
+        bytes32 lastReasonHash;
+    }
+
     // --- Constants ---
     uint8 public constant MAX_ALLOWLIST = 16;
     uint16 public constant MAX_FEE_BPS = 100; // 1.00%
+    uint64 public constant AUTO_RISK_REFUSAL_THRESHOLD = 3;
     bytes32 public constant VOUCHER_TYPEHASH = keccak256(
         "SpendingVoucher(uint256 cardId,address merchant,uint256 cumulativeAmount,uint256 nonce,uint64 validUntil)"
     );
@@ -117,6 +126,9 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
     mapping(uint256 => mapping(address => bool)) public isAllowedMerchant;
     mapping(uint256 => mapping(address => MerchantState)) public merchantStates;
     mapping(uint256 => mapping(bytes32 => ApprovalRecord)) public approvals;
+    mapping(uint256 => AgentTelemetry) public cardTelemetry;
+    mapping(uint256 => mapping(bytes32 => bytes32)) public intentReasonHashes;
+    mapping(uint256 => bool) public revokeLockedNoGrace;
 
     // --- Events ---
     event CardCreated(
@@ -145,6 +157,15 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
     event CardRevoked(uint256 indexed cardId, uint64 revokeEffectiveAt);
     event CollateralWithdrawn(uint256 indexed cardId, address indexed owner, uint256 amount);
     event ProtocolTreasuryUpdated(address indexed newTreasury);
+    event IntentReasonBound(uint256 indexed cardId, bytes32 indexed intentHash, bytes32 reasonHash);
+    event TrustTelemetryUpdated(
+        uint256 indexed cardId,
+        uint16 scoreBps,
+        uint64 successfulSettlements,
+        uint64 refusalCount,
+        bytes32 lastReasonHash
+    );
+    event AutoRiskCircuitEvaluated(uint256 indexed cardId, bytes1 riskInput, bool frozenTriggered);
 
     // --- Errors ---
     error InvalidConfig(string reason);
@@ -173,6 +194,22 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
     }
 
     function createCard(CardConfig calldata cfg, address[] calldata allowlist) external returns (uint256 cardId) {
+        return _createCardInternal(cfg, allowlist);
+    }
+
+    function createCardWithDeposit(CardConfig calldata cfg, address[] calldata allowlist, uint256 depositAmount)
+        external
+        nonReentrant
+        returns (uint256 cardId)
+    {
+        cardId = _createCardInternal(cfg, allowlist);
+        _depositCollateralInternal(cardId, depositAmount);
+    }
+
+    function _createCardInternal(CardConfig calldata cfg, address[] calldata allowlist)
+        internal
+        returns (uint256 cardId)
+    {
         if (cfg.owner == address(0) || cfg.guardian == address(0) || cfg.agentSigner == address(0)) {
             revert InvalidConfig("ZERO_ROLE");
         }
@@ -191,10 +228,13 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
 
         if (cfg.processorAddress != address(0)) {
             address circuitHolder = ITapeOutProcessor(cfg.processorAddress).ownerOf(cfg.circuitId);
-            if (cfg.owner != circuitHolder && cfg.owner != cfg.circuitContainer) {
+            if (cfg.owner != circuitHolder && (containerOpener == address(0) || cfg.owner != cfg.circuitContainer)) {
                 revert Unauthorized("CIRCUIT_HOLDER");
             }
             if (containerOpener != address(0)) {
+                if (!IContainerOpener(containerOpener).isOpened(cfg.processorAddress, cfg.circuitId)) {
+                    revert InvalidConfig("CONTAINER_NOT_OPENED");
+                }
                 address expectedContainer =
                     IContainerOpener(containerOpener).accountOf(cfg.processorAddress, cfg.circuitId);
                 if (cfg.circuitContainer != expectedContainer) revert InvalidConfig("CONTAINER_MISMATCH");
@@ -245,6 +285,10 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
     }
 
     function depositCollateral(uint256 cardId, uint256 amount) external nonReentrant {
+        _depositCollateralInternal(cardId, amount);
+    }
+
+    function _depositCollateralInternal(uint256 cardId, uint256 amount) internal {
         CardMandate storage card = _requireCard(cardId);
         if (card.status == CardStatus.Revoked) revert Refused(ERR_CARD_FROZEN);
         if (amount == 0) revert InvalidConfig("ZERO_AMOUNT");
@@ -261,10 +305,28 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
     // --- Core Voucher Settlement & /try Sandbox ---
 
     function settleBatch(uint256 cardId, SpendingVoucher[] calldata vouchers) external nonReentrant {
+        bytes32[] memory emptyReasons = new bytes32[](0);
+        _settleBatchInternal(cardId, vouchers, emptyReasons);
+    }
+
+    function settleBatchWithReasons(
+        uint256 cardId,
+        SpendingVoucher[] calldata vouchers,
+        bytes32[] calldata reasonHashes
+    ) external nonReentrant {
+        if (reasonHashes.length != vouchers.length) revert InvalidConfig("REASON_LEN_MISMATCH");
+        _settleBatchInternal(cardId, vouchers, reasonHashes);
+    }
+
+    function _settleBatchInternal(
+        uint256 cardId,
+        SpendingVoucher[] calldata vouchers,
+        bytes32[] memory reasonHashes
+    ) internal {
         if (vouchers.length == 0) revert EmptyBatch();
         CardMandate storage card = _requireCard(cardId);
 
-        if (!_isSettleAllowed(card)) revert Refused(ERR_CARD_FROZEN);
+        if (!_isSettleAllowed(card, cardId)) revert Refused(ERR_CARD_FROZEN);
         if (block.timestamp > card.expiry) revert Refused(ERR_EXPIRED);
         if (_isCircuitKillTriggered(card, hex"00")) revert Refused(ERR_CARD_FROZEN);
 
@@ -276,6 +338,7 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         uint256 uniqueMerchants = 0;
 
         uint256 totalBatchDelta = 0;
+        AgentTelemetry storage tel = cardTelemetry[cardId];
 
         for (uint256 i = 0; i < vouchers.length; i++) {
             SpendingVoucher calldata v = vouchers[i];
@@ -292,6 +355,14 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
 
             if (needsApproval) {
                 approvals[cardId][intentHash].used = true;
+                tel.guardianApprovalsUsed++;
+            }
+
+            if (reasonHashes.length > 0 && reasonHashes[i] != bytes32(0)) {
+                bytes32 boundHash = computeIntentHash(cardId, v.merchant, delta, v.nonce);
+                intentReasonHashes[cardId][boundHash] = reasonHashes[i];
+                tel.lastReasonHash = reasonHashes[i];
+                emit IntentReasonBound(cardId, boundHash, reasonHashes[i]);
             }
 
             card.dailySpent += delta;
@@ -331,6 +402,7 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
 
         card.totalSettled += totalNetPayout;
         card.totalProtocolFees += totalFee;
+        tel.successfulSettlements += uint64(vouchers.length);
 
         // Execute 1 net transfer per merchant + 1 protocol fee transfer
         IERC20 token = IERC20(card.token);
@@ -345,6 +417,7 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         }
 
         emit BatchSettled(cardId, vouchers.length, totalNetPayout, totalFee);
+        _emitTrustTelemetry(card, cardId);
     }
 
     /// @notice Public /try sandbox executor: records deterministic refusals on-chain without reverting.
@@ -353,19 +426,43 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         nonReentrant
         returns (bool accepted, string memory reasonCode)
     {
+        return _trySimulateInternal(cardId, v, bytes32(0));
+    }
+
+    /// @notice Public /try sandbox executor with an attached Proof-of-Intent reason hash.
+    function trySimulateAndRecordWithReason(uint256 cardId, SpendingVoucher calldata v, bytes32 reasonHash)
+        external
+        nonReentrant
+        returns (bool accepted, string memory reasonCode)
+    {
+        return _trySimulateInternal(cardId, v, reasonHash);
+    }
+
+    function _trySimulateInternal(uint256 cardId, SpendingVoucher calldata v, bytes32 reasonHash)
+        internal
+        returns (bool accepted, string memory reasonCode)
+    {
         CardMandate storage card = _requireCard(cardId);
         if (!card.sandboxEnabled) revert NotSandboxCard();
+        AgentTelemetry storage tel = cardTelemetry[cardId];
+
         if (v.cardId != cardId) {
+            tel.refusalCount++;
             emit PaymentRefused(cardId, v.merchant, 0, ERR_INVALID_SIGNATURE);
+            _emitTrustTelemetry(card, cardId);
             return (false, ERR_INVALID_SIGNATURE);
         }
 
-        if (card.status != CardStatus.Active || _isCircuitKillTriggered(card, hex"00")) {
+        if (!_isSettleAllowed(card, cardId) || _isCircuitKillTriggered(card, hex"00")) {
+            tel.refusalCount++;
             emit PaymentRefused(cardId, v.merchant, 0, ERR_CARD_FROZEN);
+            _emitTrustTelemetry(card, cardId);
             return (false, ERR_CARD_FROZEN);
         }
         if (block.timestamp > card.expiry) {
+            tel.refusalCount++;
             emit PaymentRefused(cardId, v.merchant, 0, ERR_EXPIRED);
+            _emitTrustTelemetry(card, cardId);
             return (false, ERR_EXPIRED);
         }
 
@@ -375,7 +472,12 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
             _validateVoucherStep(card, cardId, v, 0);
 
         if (!ok) {
+            tel.refusalCount++;
+            if (reasonHash != bytes32(0)) {
+                tel.lastReasonHash = reasonHash;
+            }
             emit PaymentRefused(cardId, v.merchant, delta, reason);
+            _emitTrustTelemetry(card, cardId);
             return (false, reason);
         }
 
@@ -384,8 +486,16 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         ms.lastNonce = v.nonce;
         if (needsApproval) {
             approvals[cardId][intentHash].used = true;
+            tel.guardianApprovalsUsed++;
+        }
+        if (reasonHash != bytes32(0)) {
+            bytes32 boundHash = computeIntentHash(cardId, v.merchant, delta, v.nonce);
+            intentReasonHashes[cardId][boundHash] = reasonHash;
+            tel.lastReasonHash = reasonHash;
+            emit IntentReasonBound(cardId, boundHash, reasonHash);
         }
         card.dailySpent += delta;
+        tel.successfulSettlements++;
 
         uint256 fee = (delta * card.feeBps) / 10_000;
         uint256 net = delta - fee;
@@ -397,12 +507,31 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         if (fee > 0) token.safeTransfer(protocolTreasury, fee);
 
         emit MerchantPaid(cardId, v.merchant, net, fee);
+        _emitTrustTelemetry(card, cardId);
         return (true, "SETTLED");
     }
 
     // --- Guardian & Owner Policy Controls ---
 
     function approveIntent(uint256 cardId, bytes32 intentHash, uint64 expiresAt) external {
+        _approveIntentInternal(cardId, intentHash, expiresAt, bytes32(0));
+    }
+
+    function approveIntentWithReason(
+        uint256 cardId,
+        bytes32 intentHash,
+        uint64 expiresAt,
+        bytes32 reasonHash
+    ) external {
+        _approveIntentInternal(cardId, intentHash, expiresAt, reasonHash);
+    }
+
+    function _approveIntentInternal(
+        uint256 cardId,
+        bytes32 intentHash,
+        uint64 expiresAt,
+        bytes32 reasonHash
+    ) internal {
         CardMandate storage card = _requireCard(cardId);
         if (msg.sender != card.guardian) revert Unauthorized("GUARDIAN");
         if (card.status != CardStatus.Active) revert Refused(ERR_CARD_FROZEN);
@@ -410,6 +539,11 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
 
         approvals[cardId][intentHash] = ApprovalRecord({approved: true, used: false, expiresAt: expiresAt});
         emit IntentApproved(cardId, intentHash, expiresAt);
+        if (reasonHash != bytes32(0)) {
+            intentReasonHashes[cardId][intentHash] = reasonHash;
+            cardTelemetry[cardId].lastReasonHash = reasonHash;
+            emit IntentReasonBound(cardId, intentHash, reasonHash);
+        }
     }
 
     function tightenRules(
@@ -501,8 +635,10 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         } else {
             if (msg.sender != card.guardian) revert Unauthorized("GUARDIAN");
             card.status = CardStatus.Active;
+            delete card.circuitState;
             emit CardFreezeToggled(cardId, false, "MANUAL");
         }
+        _emitTrustTelemetry(card, cardId);
     }
 
     /// @notice Steps the linked TapeOut NAND/LATCH circuit on-chain and freezes the card if output bit 0 is set.
@@ -512,14 +648,61 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         if (card.processorAddress == address(0)) revert InvalidConfig("NO_PROCESSOR");
         if (card.status == CardStatus.Revoked) revert Refused(ERR_CARD_FROZEN);
 
+        return _syncCircuitWithInput(card, cardId, circuitInput);
+    }
+
+    /// @notice Encodes on-chain agent risk signals into a 1-byte TapeOut circuit input vector:
+    ///         bit 0 (0x01) = refusal threshold reached (>= AUTO_RISK_REFUSAL_THRESHOLD),
+    ///         bit 1 (0x02) = rolling daily cap utilization >= 90%.
+    function computeRiskInputByte(uint256 cardId) public view returns (bytes1 riskInput) {
+        CardMandate storage card = _requireCard(cardId);
+        AgentTelemetry storage tel = cardTelemetry[cardId];
+        uint8 bits = 0;
+        if (tel.refusalCount >= AUTO_RISK_REFUSAL_THRESHOLD) {
+            bits |= 0x01;
+        }
+        uint256 effectiveDailySpent = block.timestamp >= card.dailyWindowStart + 1 days ? 0 : card.dailySpent;
+        if (card.dailyCap > 0 && effectiveDailySpent * 100 >= card.dailyCap * 90) {
+            bits |= 0x02;
+        }
+        return bytes1(bits);
+    }
+
+    /// @notice Evaluates real on-chain telemetry against the bound TapeOut NAND/LATCH circuit.
+    ///         Callable by Owner/Guardian anytime, or permissionlessly once repeated violations trip threshold.
+    function syncAutoRiskCircuit(uint256 cardId) external returns (bool triggeredFreeze, bytes1 riskInput) {
+        CardMandate storage card = _requireCard(cardId);
+        if (
+            msg.sender != card.owner && msg.sender != card.guardian
+                && cardTelemetry[cardId].refusalCount < AUTO_RISK_REFUSAL_THRESHOLD
+        ) {
+            revert Unauthorized("OWNER_GUARDIAN_OR_BREACH");
+        }
+        if (card.processorAddress == address(0)) revert InvalidConfig("NO_PROCESSOR");
+        if (card.status == CardStatus.Revoked) revert Refused(ERR_CARD_FROZEN);
+
+        riskInput = computeRiskInputByte(cardId);
+        bytes memory circuitInput = abi.encodePacked(riskInput);
+        triggeredFreeze = _syncCircuitWithInput(card, cardId, circuitInput);
+        emit AutoRiskCircuitEvaluated(cardId, riskInput, triggeredFreeze);
+    }
+
+    function _syncCircuitWithInput(CardMandate storage card, uint256 cardId, bytes memory circuitInput)
+        internal
+        returns (bool triggeredFreeze)
+    {
         (bytes memory newState, bytes memory outputs) =
             ITapeOutProcessor(card.processorAddress).step(card.circuitId, card.circuitState, circuitInput);
         card.circuitState = newState;
 
         triggeredFreeze = outputs.length > 0 && (uint8(outputs[0]) & 0x01) == 1;
-        if (triggeredFreeze && card.status == CardStatus.Active) {
-            card.status = CardStatus.Frozen;
-            emit CardFreezeToggled(cardId, true, "TAPEOUT_LATCH");
+        if (triggeredFreeze) {
+            cardTelemetry[cardId].latchTrips++;
+            if (card.status == CardStatus.Active) {
+                card.status = CardStatus.Frozen;
+                emit CardFreezeToggled(cardId, true, "TAPEOUT_LATCH");
+            }
+            _emitTrustTelemetry(card, cardId);
         }
 
         emit CircuitLatchSynced(cardId, newState, outputs, triggeredFreeze);
@@ -530,6 +713,9 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         if (msg.sender != card.owner && msg.sender != card.guardian) revert Unauthorized("OWNER_OR_GUARDIAN");
         if (card.status == CardStatus.Revoked) revert Refused(ERR_CARD_FROZEN);
 
+        if (card.status == CardStatus.Frozen || _isCircuitKillTriggered(card, hex"00")) {
+            revokeLockedNoGrace[cardId] = true;
+        }
         card.status = CardStatus.Revoked;
         card.revokeEffectiveAt = uint64(block.timestamp) + card.gracePeriod;
         emit CardRevoked(cardId, card.revokeEffectiveAt);
@@ -550,7 +736,59 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         emit CollateralWithdrawn(cardId, card.owner, remaining);
     }
 
-    // --- Read-Only Views (For Merchant Status, MCP, & /verify) ---
+    // --- Read-Only Views (For Merchant Status, MCP, Credit Consumers, & /verify) ---
+
+    /// @notice Returns deterministic on-chain Agent Trust Score (0..10000 bps) plus compliance counters.
+    function getAgentTrustScore(uint256 cardId)
+        external
+        view
+        returns (
+            uint16 scoreBps,
+            uint64 successfulSettlements,
+            uint64 refusalCount,
+            uint64 guardianApprovalsUsed,
+            uint64 latchTrips,
+            bytes32 lastReasonHash
+        )
+    {
+        CardMandate storage card = _requireCard(cardId);
+        AgentTelemetry storage tel = cardTelemetry[cardId];
+        return (
+            _computeTrustScoreBps(card, tel),
+            tel.successfulSettlements,
+            tel.refusalCount,
+            tel.guardianApprovalsUsed,
+            tel.latchTrips,
+            tel.lastReasonHash
+        );
+    }
+
+    function _computeTrustScoreBps(CardMandate storage card, AgentTelemetry storage tel)
+        internal
+        view
+        returns (uint16)
+    {
+        uint256 bonus = uint256(tel.successfulSettlements) * 250;
+        if (bonus > 5000) bonus = 5000;
+        uint256 raw = 5000 + bonus;
+        uint256 penalty = uint256(tel.refusalCount) * 600 + uint256(tel.latchTrips) * 2500;
+        raw = raw > penalty ? raw - penalty : 0;
+        if (card.status != CardStatus.Active && raw > 1500) {
+            raw = 1500;
+        }
+        return uint16(raw);
+    }
+
+    function _emitTrustTelemetry(CardMandate storage card, uint256 cardId) internal {
+        AgentTelemetry storage tel = cardTelemetry[cardId];
+        emit TrustTelemetryUpdated(
+            cardId,
+            _computeTrustScoreBps(card, tel),
+            tel.successfulSettlements,
+            tel.refusalCount,
+            tel.lastReasonHash
+        );
+    }
 
     function computeIntentHash(
         uint256 cardId,
@@ -594,7 +832,7 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         CardMandate storage card = _cards[cardId];
         if (card.owner == address(0)) return (false, ERR_CARD_FROZEN, 0);
         if (v.cardId != cardId) return (false, ERR_INVALID_SIGNATURE, 0);
-        if (!_isSettleAllowed(card) || _isCircuitKillTriggered(card, hex"00")) {
+        if (!_isSettleAllowed(card, cardId) || _isCircuitKillTriggered(card, hex"00")) {
             return (false, ERR_CARD_FROZEN, 0);
         }
         if (block.timestamp > card.expiry) return (false, ERR_EXPIRED, 0);
@@ -610,9 +848,11 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
         if (card.owner == address(0)) revert CardNotFound();
     }
 
-    function _isSettleAllowed(CardMandate storage card) internal view returns (bool) {
+    function _isSettleAllowed(CardMandate storage card, uint256 cardId) internal view returns (bool) {
         if (card.status == CardStatus.Active) return true;
-        if (card.status == CardStatus.Revoked && block.timestamp < card.revokeEffectiveAt) return true;
+        if (card.status == CardStatus.Revoked && !revokeLockedNoGrace[cardId] && block.timestamp < card.revokeEffectiveAt) {
+            return true;
+        }
         return false;
     }
 
@@ -660,10 +900,10 @@ contract ClearGateVault is EIP712, ReentrancyGuard {
 
         delta = v.cumulativeAmount - ms.lastCumulativeAmount;
 
-        // Verify EIP-712 signature from card.agentSigner
+        // Verify EIP-712 signature from card.agentSigner without reverting on malformed length/s/v
         bytes32 digest = hashVoucher(v);
-        address recovered = ECDSA.recover(digest, v.signature);
-        if (recovered != card.agentSigner) {
+        (address recovered, ECDSA.RecoverError recErr,) = ECDSA.tryRecover(digest, v.signature);
+        if (recErr != ECDSA.RecoverError.NoError || recovered != card.agentSigner) {
             return (false, ERR_INVALID_SIGNATURE, delta, bytes32(0), false);
         }
 

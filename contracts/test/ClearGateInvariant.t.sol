@@ -125,8 +125,10 @@ contract ClearGateHandler is Test {
             uint64(block.timestamp + 1 hours)
         );
 
+        bool circuitLatched =
+            cBefore.circuitState.length > 0 && (uint8(cBefore.circuitState[0]) & 0x01) == 1;
         bool frozenBefore =
-            (cBefore.status == ClearGateVault.CardStatus.Frozen) || processor.latchLocked(circuitId);
+            (cBefore.status == ClearGateVault.CardStatus.Frozen) || processor.latchLocked(circuitId) || circuitLatched;
         bool revokedPastGrace = (
             cBefore.status == ClearGateVault.CardStatus.Revoked && block.timestamp >= cBefore.revokeEffectiveAt
         );
@@ -221,6 +223,7 @@ contract ClearGateHandler is Test {
         if (cBefore.status != ClearGateVault.CardStatus.Active) return;
         if (block.timestamp > cBefore.expiry) return;
         if (processor.latchLocked(circuitId)) return;
+        if (cBefore.circuitState.length > 0 && (uint8(cBefore.circuitState[0]) & 0x01) == 1) return;
         if (cBefore.perPaymentCap <= cBefore.approvalThreshold) return;
 
         address merchant = merchants[merchantIdx % 2];
