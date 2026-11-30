@@ -1,27 +1,27 @@
 {
-  "verifiedAt": "2026-11-30T02:26:42.032Z",
+  "verifiedAt": "2026-11-30T05:37:33.835Z",
   "chainId": 1952,
   "rpcUrl": "https://testrpc.xlayer.tech",
   "explorer": "https://www.oklink.com/x-layer-testnet",
   "contracts": {
     "vault": {
-      "address": "0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f",
-      "bytecodeBytes": 16279
+      "address": "0xad1aa003d4515d0e07663f9855928eae90c98e4e",
+      "bytecodeBytes": 22074
     },
     "naive": {
-      "address": "0x020e37fc1babc0e77b63defe9203903355c0de69",
+      "address": "0x2a278af084e640934094a3d1c14c39c9d90bd120",
       "bytecodeBytes": 554
     },
     "usdt0": {
-      "address": "0x53c1820843446f413c8d7c4f7f732e5da309753d",
+      "address": "0xbc291fcf43eb24fd5d878aa46b94d059b077e560",
       "bytecodeBytes": 1731
     },
     "processor": {
-      "address": "0xb46b49f5b6493e1b6178469320eb166da4b16b78",
-      "bytecodeBytes": 1250
+      "address": "0xd16c04801e27005ab390711d81f56675f3541a28",
+      "bytecodeBytes": 1307
     },
     "opener": {
-      "address": "0x8884a8b8745ecb00067458d4cf2a0749a819e501",
+      "address": "0x1caaee73f44f5e180aa1da24a423a1c8487b494b",
       "bytecodeBytes": 788
     }
   },
@@ -37,16 +37,16 @@
   "liveDemoTxs": {
     "settleBatch": {
       "micropaymentsCondensed": 5,
-      "txHash": "0xe73cc6f78ce2120e88da1e43f1d78963cadc0da90510121cdbed6cb884918205",
-      "oklinkUrl": "https://www.oklink.com/x-layer-testnet/tx/0xe73cc6f78ce2120e88da1e43f1d78963cadc0da90510121cdbed6cb884918205",
-      "gasUsed": "238035",
+      "txHash": "0x9fe71f081be1f2506cffb01e6a837d5cbf1aaa807a18d13e1568f566df17a6e8",
+      "oklinkUrl": "https://www.oklink.com/x-layer-testnet/tx/0x9fe71f081be1f2506cffb01e6a837d5cbf1aaa807a18d13e1568f566df17a6e8",
+      "gasUsed": "266337",
       "totalMerchantPayout": "1247500",
       "totalProtocolFee": "2500"
     },
     "trySimulateRefusal": {
-      "txHash": "0x8b8afe1fa027d01bf8158df2fa32300003384b0eee9da1f5a55c5a178a92e322",
-      "oklinkUrl": "https://www.oklink.com/x-layer-testnet/tx/0x8b8afe1fa027d01bf8158df2fa32300003384b0eee9da1f5a55c5a178a92e322",
-      "gasUsed": "56406",
+      "txHash": "0x27b69797663276f746050a89734fcc0bb3bfcad18ce8351a6e0d128d58b8fc19",
+      "oklinkUrl": "https://www.oklink.com/x-layer-testnet/tx/0x27b69797663276f746050a89734fcc0bb3bfcad18ce8351a6e0d128d58b8fc19",
+      "gasUsed": "67650",
       "reasonCode": "RECIPIENT_NOT_ALLOWED"
     }
   }
