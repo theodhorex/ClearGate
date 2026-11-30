@@ -1,0 +1,53 @@
+{
+  "verifiedAt": "2026-11-30T02:26:42.032Z",
+  "chainId": 1952,
+  "rpcUrl": "https://testrpc.xlayer.tech",
+  "explorer": "https://www.oklink.com/x-layer-testnet",
+  "contracts": {
+    "vault": {
+      "address": "0x4e55e6b0fa35fa8e7bd3c28da029792073e4530f",
+      "bytecodeBytes": 16279
+    },
+    "naive": {
+      "address": "0x020e37fc1babc0e77b63defe9203903355c0de69",
+      "bytecodeBytes": 554
+    },
+    "usdt0": {
+      "address": "0x53c1820843446f413c8d7c4f7f732e5da309753d",
+      "bytecodeBytes": 1731
+    },
+    "processor": {
+      "address": "0xb46b49f5b6493e1b6178469320eb166da4b16b78",
+      "bytecodeBytes": 1250
+    },
+    "opener": {
+      "address": "0x8884a8b8745ecb00067458d4cf2a0749a819e501",
+      "bytecodeBytes": 788
+    }
+  },
+  "card1State": {
+    "status": "Active",
+    "deposited": "100 USDT0",
+    "totalSettled": "1.2475 USDT0",
+    "totalProtocolFees": "0.0025 USDT0",
+    "remainingTotalBudget": "98.75 USDT0",
+    "remainingDailyBudget": "13.75 USDT0"
+  },
+  "verifiedDeployTxCount": 12,
+  "liveDemoTxs": {
+    "settleBatch": {
+      "micropaymentsCondensed": 5,
+      "txHash": "0xe73cc6f78ce2120e88da1e43f1d78963cadc0da90510121cdbed6cb884918205",
+      "oklinkUrl": "https://www.oklink.com/x-layer-testnet/tx/0xe73cc6f78ce2120e88da1e43f1d78963cadc0da90510121cdbed6cb884918205",
+      "gasUsed": "238035",
+      "totalMerchantPayout": "1247500",
+      "totalProtocolFee": "2500"
+    },
+    "trySimulateRefusal": {
+      "txHash": "0x8b8afe1fa027d01bf8158df2fa32300003384b0eee9da1f5a55c5a178a92e322",
+      "oklinkUrl": "https://www.oklink.com/x-layer-testnet/tx/0x8b8afe1fa027d01bf8158df2fa32300003384b0eee9da1f5a55c5a178a92e322",
+      "gasUsed": "56406",
+      "reasonCode": "RECIPIENT_NOT_ALLOWED"
+    }
+  }
+}
